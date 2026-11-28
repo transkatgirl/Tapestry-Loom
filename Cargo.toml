@@ -13,8 +13,13 @@ edition = "2024"
 donate = "https://github.com/sponsors/transkatgirl"
 
 [features]
+default = [
+	"system-fonts",
+]
 donation-link = [  ]
-bundle-fonts  = [  ]
+system-fonts = [
+	"eframe/system_fonts",
+]
 #inspection = [
 #	"eframe/inspection",
 #]
@@ -29,7 +34,6 @@ eframe = { version = "0.37.0", features = [
 	"clipboard",
 	"links",
 	"persistence",
-	"system_fonts",
 	"wayland",
 	"wgpu",
 	"x11",

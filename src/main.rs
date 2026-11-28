@@ -67,9 +67,9 @@ fn main() -> Result<(), anyhow::Error> {
                 .with_icon(Arc::new(IconData::default())),
             persist_window: true,
             persistence_path: Some(storage_dir.join("app.ron")),
-            #[cfg(not(feature = "bundle-fonts"))]
+            #[cfg(feature = "system-fonts")]
             system_font_fallback: true,
-            #[cfg(feature = "bundle-fonts")]
+            #[cfg(not(feature = "system-fonts"))]
             system_font_fallback: false,
             ..Default::default()
         },
@@ -182,7 +182,7 @@ impl App {
                 },
             ],
         });
-        #[cfg(feature = "bundle-fonts")]
+        #[cfg(not(feature = "system-fonts"))]
         cc.egui_ctx.add_font(FontInsert {
             name: "noto-color-emoji".to_owned(),
             data: FontData::from_static(include_bytes!("../fonts/NotoColorEmoji-Regular.ttf")),
@@ -201,7 +201,7 @@ impl App {
                 },
             ],
         });
-        #[cfg(feature = "bundle-fonts")]
+        #[cfg(not(feature = "system-fonts"))]
         cc.egui_ctx.add_font(FontInsert {
             name: "unifontex".to_owned(),
             data: FontData::from_static(include_bytes!("../fonts/UnifontExMono.ttf")),
