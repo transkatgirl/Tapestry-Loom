@@ -26,7 +26,7 @@ use crate::common::{
 #[serde(default)]
 pub struct InferenceEngineSettings {
     pub client: ClientConfig,
-    pub models: IndexMap<Ulid, InferenceModel>, // key uuid is only used for UI; use model.identifier outside of this module
+    pub models: IndexMap<Ulid, InferenceModel>, // key uuid is persistent and tracks a model across config changes; use model.identifier when tying to current config
     pub embedding_model: EmbeddingEndpointConfig,
 
     pub default_parameters: InferenceParameters,
