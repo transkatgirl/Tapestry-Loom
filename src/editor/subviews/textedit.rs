@@ -52,6 +52,7 @@ pub struct TextEditView {
 #[derive(Debug, Clone, Copy)]
 struct Snippet {
     end: usize,
+    glyph_end: usize,
     node: Option<ShortId>,
     color: Color32,
     token_index: Option<usize>,
@@ -79,6 +80,7 @@ impl TextEditView {
                     text.extend_from_slice(bytes);
                     self.snippets.push(Snippet {
                         end: text.len(),
+                        glyph_end: 0,
                         node: Some(node.id),
                         color,
                         token_index,
@@ -111,7 +113,13 @@ impl TextEditView {
         self.built = true;
         self.edited = None;
     }
-    fn update_preview(&mut self, weave: &mut LoggedTapestryWeave, text: &str) {
+    fn update_preview(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        ui: &Ui,
+        font_id: &FontId,
+        text: &str,
+    ) {
         if self.edited.as_deref() == Some(text) {
             return;
         }
@@ -141,6 +149,7 @@ impl TextEditView {
             } else {
                 self.edited_snippets.push(Snippet {
                     end: hunk.new.end,
+                    glyph_end: 0,
                     node: None,
                     color: self.default_color,
                     token_index: None,
@@ -157,9 +166,13 @@ impl TextEditView {
         );
 
         let mut start = 0;
+        let mut glyph_end = 0;
 
         self.edited_snippets.retain_mut(|snippet| {
             snippet.end = text.ceil_char_boundary(snippet.end);
+
+            glyph_end += count_glyphs(ui, font_id, &text[start..snippet.end]);
+            snippet.glyph_end = glyph_end;
 
             mem::replace(&mut start, snippet.end) < snippet.end
         });
@@ -413,7 +426,7 @@ impl View<EditorShared> for TextEditView {
                     .layouter(&mut |ui, buffer, wrap_width| {
                         let text = buffer.as_str();
 
-                        self.update_preview(weave, text);
+                        self.update_preview(weave, ui, &font_id, text);
 
                         ui.painter().layout_job(LayoutJob {
                             sections: self.highlight(ui, &shared.ui, &font_id),
@@ -468,12 +481,37 @@ fn cursor_rect(output: &TextEditOutput, cursor: CCursor) -> Rect {
         .translate(output.galley_pos.to_vec2())
 }
 
+fn count_glyphs(ui: &Ui, font_id: &FontId, text: &str) -> usize {
+    text.split('\n')
+        .map(|line| {
+            if line.is_ascii() {
+                line.len()
+            } else {
+                ui.painter()
+                    .layout_job(LayoutJob::single_section(
+                        line.to_owned(),
+                        TextFormat {
+                            font_id: font_id.clone(),
+                            ..Default::default()
+                        },
+                    ))
+                    .rows
+                    .iter()
+                    .map(|row| row.glyphs.len())
+                    .sum()
+            }
+        })
+        .sum::<usize>()
+        + text.split('\n').count()
+        - 1
+}
+
 fn snippet_pieces<'a>(
     snippets: &'a [Snippet],
     top_left: Pos2,
     galley: &'a Galley,
 ) -> impl Iterator<Item = (usize, usize, &'a Snippet, Rect)> {
-    let mut chars = galley
+    let mut glyphs = galley
         .rows
         .iter()
         .enumerate()
@@ -482,17 +520,12 @@ fn snippet_pieces<'a>(
 
             row.glyphs
                 .iter()
-                .map(move |glyph| {
-                    (
-                        glyph.logical_rect().translate(row_rect.min.to_vec2()),
-                        glyph.chr.len_utf8(),
-                    )
-                })
+                .map(move |glyph| glyph.logical_rect().translate(row_rect.min.to_vec2()))
                 .chain(
                     row.ends_with_newline
-                        .then(|| (row_rect.with_min_x(row_rect.max.x), 1)),
+                        .then(|| row_rect.with_min_x(row_rect.max.x)),
                 )
-                .map(move |(rect, len)| (index, rect, len))
+                .map(move |rect| (index, rect))
         })
         .peekable();
 
@@ -500,20 +533,20 @@ fn snippet_pieces<'a>(
     let mut offset = 0;
 
     iter::from_fn(move || {
-        while snippets.get(index)?.end <= offset {
+        while snippets.get(index)?.glyph_end <= offset {
             index += 1;
         }
 
         let snippet = &snippets[index];
-        let row = chars.peek()?.0;
+        let row = glyphs.peek()?.0;
 
         let mut bounds = Rect::NOTHING;
 
-        while let Some((_, rect, len)) =
-            chars.next_if(|(char_row, ..)| *char_row == row && offset < snippet.end)
+        while let Some((_, rect)) =
+            glyphs.next_if(|(glyph_row, _)| *glyph_row == row && offset < snippet.glyph_end)
         {
             bounds = bounds.union(rect);
-            offset += len;
+            offset += 1;
         }
 
         Some((row, index, snippet, bounds))
