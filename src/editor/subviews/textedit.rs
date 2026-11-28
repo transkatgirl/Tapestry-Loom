@@ -113,15 +113,9 @@ impl TextEditView {
         self.built = true;
         self.edited = None;
     }
-    fn update_preview(
-        &mut self,
-        weave: &mut LoggedTapestryWeave,
-        ui: &Ui,
-        font_id: &FontId,
-        text: &str,
-    ) {
+    fn update_preview(&mut self, weave: &mut LoggedTapestryWeave, text: &str) -> bool {
         if self.edited.as_deref() == Some(text) {
-            return;
+            return false;
         }
         self.edited = Some(text.to_owned());
 
@@ -166,16 +160,34 @@ impl TextEditView {
         );
 
         let mut start = 0;
-        let mut glyph_end = 0;
 
         self.edited_snippets.retain_mut(|snippet| {
             snippet.end = text.ceil_char_boundary(snippet.end);
 
-            glyph_end += count_glyphs(ui, font_id, &text[start..snippet.end]);
-            snippet.glyph_end = glyph_end;
-
             mem::replace(&mut start, snippet.end) < snippet.end
         });
+
+        true
+    }
+    fn update_glyph_ends(&mut self, ui: &Ui, font_id: &FontId, galley: &Galley) {
+        let mut lines = lines_with_glyph_mismatch(galley).peekable();
+
+        let mut start = 0;
+        let mut glyph_end = 0;
+
+        for snippet in &mut self.edited_snippets {
+            while lines.next_if(|line| line.end <= start).is_some() {}
+
+            let piece = &galley.text()[start..snippet.end];
+            start = snippet.end;
+
+            glyph_end += if lines.peek().is_some_and(|line| line.start < snippet.end) {
+                count_glyphs(ui, font_id, piece)
+            } else {
+                piece.chars().count()
+            };
+            snippet.glyph_end = glyph_end;
+        }
     }
     fn highlight(&self, ui: &Ui, weave_ui: &WeaveUi, font_id: &FontId) -> Vec<LayoutSection> {
         let inserted = Stroke::new(
@@ -426,15 +438,21 @@ impl View<EditorShared> for TextEditView {
                     .layouter(&mut |ui, buffer, wrap_width| {
                         let text = buffer.as_str();
 
-                        self.update_preview(weave, ui, &font_id, text);
+                        let changed = self.update_preview(weave, text);
 
-                        ui.painter().layout_job(LayoutJob {
+                        let galley = ui.painter().layout_job(LayoutJob {
                             sections: self.highlight(ui, &shared.ui, &font_id),
                             text: text.to_string(),
                             wrap: TextWrapping::wrap_at_width(wrap_width),
                             first_row_min_height,
                             ..Default::default()
-                        })
+                        });
+
+                        if changed {
+                            self.update_glyph_ends(ui, &font_id, &galley);
+                        }
+
+                        galley
                     })
                     .show(ui);
 
@@ -481,10 +499,32 @@ fn cursor_rect(output: &TextEditOutput, cursor: CCursor) -> Rect {
         .translate(output.galley_pos.to_vec2())
 }
 
+fn lines_with_glyph_mismatch(galley: &Galley) -> impl Iterator<Item = Range<usize>> {
+    let mut rows = galley.rows.iter();
+    let mut start = 0;
+
+    galley.text().split('\n').filter_map(move |line| {
+        let mut glyphs = 0;
+
+        for row in rows.by_ref() {
+            glyphs += row.glyphs.len();
+
+            if row.ends_with_newline {
+                break;
+            }
+        }
+
+        let range = start..start + line.len();
+        start = range.end + 1;
+
+        (glyphs != line.chars().count()).then_some(range)
+    })
+}
+
 fn count_glyphs(ui: &Ui, font_id: &FontId, text: &str) -> usize {
     text.split('\n')
         .map(|line| {
-            if line.is_ascii() {
+            1 + if line.is_ascii() {
                 line.len()
             } else {
                 ui.painter()
@@ -502,7 +542,6 @@ fn count_glyphs(ui: &Ui, font_id: &FontId, text: &str) -> usize {
             }
         })
         .sum::<usize>()
-        + text.split('\n').count()
         - 1
 }
 
