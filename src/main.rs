@@ -99,6 +99,7 @@ struct App {
     container: ViewContainer<AppShared, Pane>,
     new_panes: Vec<Pane>,
     frame_start: Instant,
+    frame_discarded: u8,
 }
 
 impl App {
@@ -239,6 +240,7 @@ impl App {
             ),
             new_panes: Vec::with_capacity(1),
             frame_start: Instant::now(),
+            frame_discarded: 0,
         };
 
         debug!("Initialized application context");
@@ -317,17 +319,27 @@ impl eframe::App for App {
 
         if ui.output(|output| !output.events.is_empty()) {
             if ui.current_pass_index() == 0 {
-                if self.frame_start.elapsed() <= Duration::from_millis(4) {
-                    // Discard the frame to allow same-frame feedback (lower input latency)
-                    ui.request_discard("UI Interaction");
+                if self.frame_discarded == 0 {
+                    if self.frame_start.elapsed() <= Duration::from_millis(4) {
+                        // Discard the frame to allow same-frame feedback (lower input latency)
+                        ui.request_discard("UI Interaction");
+                        self.frame_discarded = 2;
+                    } else {
+                        trace!("frame logic took > 4ms, falling back to request_repaint()");
+                        ui.request_repaint();
+                    }
                 } else {
-                    trace!("frame logic took > 4ms, falling back to request_repaint()");
+                    trace!("last frame discarded, falling back to request_repaint()");
                     ui.request_repaint();
                 }
             } else {
                 trace!("current_pass_index > 0, falling back to request_repaint()");
                 ui.request_repaint();
             }
+        }
+
+        if !ui.will_discard() {
+            self.frame_discarded = self.frame_discarded.saturating_sub(1);
         }
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
