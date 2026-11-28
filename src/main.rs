@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::HashSet,
     mem,
     path::PathBuf,
     sync::Arc,
@@ -11,9 +11,9 @@ use std::{
 use eframe::{
     CreationContext, NativeOptions,
     egui::{
-        self, CentralPanel, Context, CornerRadius, FontData, FontDefinitions, FontFamily, IconData,
-        Id, Memory, Rangef, Ui, ViewportBuilder, ViewportCommand, WidgetText,
-        style::ScrollAnimation,
+        self, CentralPanel, Context, CornerRadius, FontData, FontFamily, FontInsert, FontPriority,
+        IconData, Id, InsertFontFamily, Memory, Rangef, Ui, ViewportBuilder, ViewportCommand,
+        WidgetText, style::ScrollAnimation,
     },
 };
 use egui_notify::{Toast, Toasts};
@@ -67,7 +67,10 @@ fn main() -> Result<(), anyhow::Error> {
                 .with_icon(Arc::new(IconData::default())),
             persist_window: true,
             persistence_path: Some(storage_dir.join("app.ron")),
-            system_font_fallback: false, // TODO
+            #[cfg(not(feature = "bundle-fonts"))]
+            system_font_fallback: true,
+            #[cfg(feature = "bundle-fonts")]
+            system_font_fallback: false,
             ..Default::default()
         },
         Box::new(|cc| {
@@ -133,69 +136,89 @@ impl App {
             style.visuals.widgets.active.bg_stroke.width = 1.0;
             style.visuals.widgets.open.bg_stroke.width = 1.0;
         });
-        cc.egui_ctx.set_fonts(FontDefinitions {
-            font_data: BTreeMap::from([
-                (
-                    "hack".to_owned(),
-                    Arc::new(FontData::from_static(include_bytes!(
-                        "../fonts/Hack-Regular.ttf"
-                    ))),
-                ),
-                (
-                    "lucide".to_owned(),
-                    Arc::new(FontData::from_static(include_bytes!(
-                        "../fonts/icons/Lucide.ttf"
-                    ))),
-                ),
-                (
-                    "noto-color-emoji".to_owned(),
-                    Arc::new(FontData::from_static(include_bytes!(
-                        "../fonts/NotoColorEmoji-Regular.ttf"
-                    ))),
-                ),
-                (
-                    "ubuntu-light".to_owned(),
-                    Arc::new(FontData::from_static(include_bytes!(
-                        "../fonts/Ubuntu-Light.ttf"
-                    ))),
-                ),
-                (
-                    "unifontex".to_owned(),
-                    Arc::new(FontData::from_static(include_bytes!(
-                        "../fonts/UnifontExMono.ttf"
-                    ))),
-                ),
-            ]),
-            families: BTreeMap::from([
-                (
-                    FontFamily::Proportional,
-                    vec![
-                        "ubuntu-light".to_owned(),
-                        "lucide".to_owned(),
-                        "noto-color-emoji".to_owned(),
-                        "unifontex".to_owned(),
-                    ],
-                ),
-                (
-                    FontFamily::Name("MonospaceUI".into()),
-                    vec![
-                        "hack".to_owned(),
-                        "ubuntu-light".to_owned(),
-                        "lucide".to_owned(),
-                        "noto-color-emoji".to_owned(),
-                        "unifontex".to_owned(),
-                    ],
-                ),
-                (
-                    FontFamily::Monospace,
-                    vec![
-                        "hack".to_owned(),
-                        "ubuntu-light".to_owned(),
-                        "noto-color-emoji".to_owned(),
-                        "unifontex".to_owned(),
-                    ],
-                ),
-            ]),
+        cc.egui_ctx.add_font(FontInsert {
+            name: "hack".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/Hack-Regular.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Highest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Highest,
+                },
+            ],
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "ubuntu-light".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/Ubuntu-Light.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Highest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "lucide".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/icons/Lucide.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        #[cfg(feature = "bundle-fonts")]
+        cc.egui_ctx.add_font(FontInsert {
+            name: "noto-color-emoji".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/NotoColorEmoji-Regular.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        #[cfg(feature = "bundle-fonts")]
+        cc.egui_ctx.add_font(FontInsert {
+            name: "unifontex".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/UnifontExMono.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
         });
         cc.egui_ctx.request_repaint();
 
