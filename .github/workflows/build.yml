@@ -44,9 +44,6 @@ jobs:
             - name: Build
               run: |
                   cargo build --release --locked
-                  cd tapestry-tokenize
-                  cargo build --release --locked
-                  cd ..
                   cd migration-assistant
                   cargo build --release --locked
                   cd ..
@@ -54,27 +51,20 @@ jobs:
               if: startsWith(matrix.os, 'windows')
               run: |
                   copy target/release/tapestry-loom.exe tapestry-loom.exe
-                  copy target/release/tapestry-tokenize.exe tapestry-tokenize.exe
                   copy target/release/tapestry-loom-migration-assistant.exe tapestry-migration-assistant.exe
-                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-tokenize.exe tapestry-migration-assistant.exe
+                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-migration-assistant.exe
             - name: Compress
               if: startsWith(matrix.os, 'macos')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-tokenize tapestry-tokenize_
                   cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  mv tapestry-tokenize tapestry-tokenize__
-                  mv tapestry-tokenize_ tapestry-tokenize
-                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-tokenize tapestry-migration-assistant
+                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-migration-assistant
             - name: Compress
               if: startsWith(matrix.os, 'ubuntu')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-tokenize tapestry-tokenize_
                   cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  mv tapestry-tokenize tapestry-tokenize__
-                  mv tapestry-tokenize_ tapestry-tokenize
-                  tar -cf tapestry-loom.tar tapestry-loom tapestry-tokenize tapestry-migration-assistant
+                  tar -cf tapestry-loom.tar tapestry-loom tapestry-migration-assistant
                   xz -9e tapestry-loom.tar
             - name: Upload files to release
               uses: svenstaro/upload-release-action@v2
