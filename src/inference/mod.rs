@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
 };
@@ -29,6 +30,7 @@ mod parameters;
 mod seriate;
 mod settings;
 mod shared;
+mod tokenizer;
 
 pub use parameters::InferenceParameters;
 pub use settings::InferenceEngineSettings;
@@ -199,7 +201,28 @@ impl PromptSegment {
             Self::Tokens { ids, .. } => ids.is_empty(),
         }
     }
-    pub fn bytes(&self) -> &[u8] {
+    pub fn into_tokens(self, model: LongId) -> Result<Vec<u64>, Vec<u8>> {
+        match self {
+            Self::Bytes(bytes) => Err(bytes),
+            Self::Tokens {
+                model: token_model,
+                ids,
+                bytes,
+            } => {
+                if model == token_model {
+                    Ok(ids)
+                } else {
+                    Err(bytes)
+                }
+            }
+        }
+    }
+    /*pub fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Bytes(bytes) | Self::Tokens { bytes, .. } => bytes,
+        }
+    }*/
+    pub fn into_bytes(self) -> Vec<u8> {
         match self {
             Self::Bytes(bytes) | Self::Tokens { bytes, .. } => bytes,
         }
@@ -209,6 +232,7 @@ impl PromptSegment {
 impl InferenceEngine {
     pub fn new(
         runtime: Arc<Runtime>,
+        storage_dir: PathBuf,
         settings: Rc<RefCell<InferenceEngineSettings>>,
         toasts: Arc<Mutex<Vec<Toast>>>,
     ) -> Result<Self, anyhow::Error> {

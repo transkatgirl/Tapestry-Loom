@@ -391,6 +391,7 @@ impl AppShared {
         let async_toasts = Arc::new(Mutex::new(Vec::with_capacity(8)));
         let inference = InferenceEngine::new(
             runtime.clone(),
+            storage_dir.clone(),
             settings.inference.clone(),
             async_toasts.clone(),
         )?;

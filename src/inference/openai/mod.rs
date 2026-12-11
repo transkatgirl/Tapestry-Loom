@@ -1,26 +1,24 @@
-use std::{fmt::Write, str::FromStr};
+use std::str::FromStr;
 
 use anyhow::anyhow;
-use eframe::egui::{CollapsingHeader, TextEdit, Ui, Widget};
+use eframe::egui::{TextEdit, Ui, Widget};
 use log::trace;
 use reqwest::{
     Client,
-    header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue},
+    header::{HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use tapestry_weave::LongId;
-use ulid::Ulid;
 
 use crate::{
     common::ui::{config_list, config_map},
     inference::{
-        PromptSegment,
         openai::parser::{CompletionOptions, parse_completion_response, parse_embedding_response},
         shared::{
-            EndpointRequest, EndpointResponse, InferenceCache, error_for_status, segment_bytes,
-            segment_text,
+            EndpointRequest, EndpointResponse, InferenceCache, error_for_status, segment_text,
         },
+        tokenizer::TokenizerConfig,
     },
 };
 
@@ -31,7 +29,6 @@ mod parser;
 const DEFAULT_COMPLETIONS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/completions";
 const DEFAULT_CHAT_COMPLETIONS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/chat/completions";
 const DEFAULT_EMBEDDINGS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/embeddings";
-const DEFAULT_TOKENIZATION_ENDPOINT: &str = "http://127.0.0.1:8000";
 
 const DEFAULT_MESSAGE: &str = "{\"role\": \"user\",\"content\": \"\"}";
 
@@ -67,20 +64,6 @@ fn normalize_endpoint(endpoint: &str, default: &str, path: &str) -> String {
     } else {
         [endpoint, &full_path].concat()
     }
-}
-
-fn encode_path_segment(segment: &str) -> String {
-    let mut encoded = String::with_capacity(segment.len());
-
-    for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            write!(encoded, "%{byte:02X}").unwrap();
-        }
-    }
-
-    encoded
 }
 
 fn model_parameters(model: &str) -> Vec<(String, String)> {
@@ -190,63 +173,7 @@ impl OpenAICompletionsTemplate {
             ),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
-            nonstandard: NonStandardOpenAIModifications::default(),
-        })
-    }
-}
-
-#[derive(Default, Debug, PartialEq)]
-pub struct TapestryTokenizeOpenAICompletionsTemplate {
-    endpoint: String,
-    model: String,
-    api_key: String,
-
-    tokenization_endpoint: String,
-}
-
-impl TapestryTokenizeOpenAICompletionsTemplate {
-    pub fn ui(&mut self, ui: &mut Ui) {
-        template_ui(
-            ui,
-            &mut self.endpoint,
-            DEFAULT_COMPLETIONS_ENDPOINT,
-            &mut self.model,
-            false,
-            &mut self.api_key,
-        );
-        ui.horizontal_wrapped(|ui| {
-            TextEdit::singleline(&mut self.tokenization_endpoint)
-                .hint_text(DEFAULT_TOKENIZATION_ENDPOINT)
-                .ui(ui)
-                .on_hover_text("Tokenization base URL");
-        });
-    }
-    pub fn build(&self) -> Option<OpenAICompletionsConfig> {
-        if self.model.is_empty() {
-            return None;
-        }
-
-        Some(OpenAICompletionsConfig {
-            endpoint: normalize_endpoint(
-                &self.endpoint,
-                DEFAULT_COMPLETIONS_ENDPOINT,
-                "completions",
-            ),
-            parameters: model_parameters(&self.model),
-            headers: default_headers(&self.api_key),
-            nonstandard: NonStandardOpenAIModifications {
-                tokenization_endpoint: [
-                    if self.tokenization_endpoint.is_empty() {
-                        DEFAULT_TOKENIZATION_ENDPOINT
-                    } else {
-                        &self.tokenization_endpoint
-                    },
-                    "/",
-                    &encode_path_segment(&self.model),
-                ]
-                .concat(),
-                ..Default::default()
-            },
+            tokenizer: TokenizerConfig::default(),
         })
     }
 }
@@ -281,7 +208,6 @@ impl OpenAIChatCompletionsTemplate {
             suffix_messages: Vec::new(),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
-            nonstandard: NonStandardOpenAIModifications::default(),
         })
     }
 }
@@ -391,18 +317,18 @@ pub struct OpenAICompletionsConfig {
     headers: Vec<(String, String)>,
 
     #[serde(default)]
-    nonstandard: NonStandardOpenAIModifications,
+    tokenizer: TokenizerConfig,
 }
 
 impl OpenAICompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
+    pub fn ui(&mut self, ui: &mut Ui) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
             .ui(ui)
             .on_hover_text("Endpoint URL");
 
-        self.nonstandard.ui(ui, id, false);
+        self.tokenizer.ui(ui);
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);
 
@@ -414,25 +340,6 @@ impl OpenAICompletionsConfig {
     pub fn default_parameters(&self) -> Vec<(String, String)> {
         default_parameters(&self.endpoint, &[("logprobs", "20")])
     }
-    async fn tokenize(
-        &self,
-        client: &Client,
-        headers: &HeaderMap,
-        bytes: Vec<u8>,
-    ) -> Result<Vec<u64>, anyhow::Error> {
-        Ok(error_for_status(
-            client
-                .post(&self.nonstandard.tokenization_endpoint)
-                .headers(headers.clone())
-                .header(CONTENT_TYPE, "application/octet-stream")
-                .body(bytes)
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await?)
-    }
     pub async fn perform_request(
         &self,
         client: &Client,
@@ -443,90 +350,28 @@ impl OpenAICompletionsConfig {
 
         let (mut body, options) = build_body(&self.parameters, &request, &["logprobs"]);
 
-        let model_identifier = LongId::new(request.model_identifier.0);
-
-        let prefix_tokens = if self.nonstandard.tokenization_endpoint.is_empty() {
-            Vec::new()
-        } else if self.nonstandard.reuse_tokens {
-            let mut tokens = Vec::new();
-
-            for segment in request.prefix.iter() {
-                match segment {
-                    PromptSegment::Tokens { model, ids, .. }
-                        if Some(model) == model_identifier.as_ref() =>
-                    {
-                        tokens.extend(ids);
-                    }
-                    segment => tokens.extend(
-                        cache
-                            .tokenize(request.model_identifier, segment.bytes(), |bytes| {
-                                self.tokenize(client, &headers, bytes)
-                            })
-                            .await?,
-                    ),
-                }
-            }
-
-            tokens
+        if self.tokenizer.should_tokenize() {
+            body.insert(
+                "prompt".to_string(),
+                Value::from(self.tokenizer.tokenize(
+                    request.prefix,
+                    request.suffix,
+                    LongId::new(request.model_identifier.0).unwrap(),
+                    cache,
+                )?),
+            );
         } else {
-            self.tokenize(client, &headers, segment_bytes(&request.prefix))
-                .await?
-        };
+            body.insert(
+                "prompt".to_string(),
+                Value::String(segment_text(request.prefix)),
+            );
 
-        let suffix_tokens = if !self.nonstandard.tokenization_endpoint.is_empty()
-            && self.nonstandard.tokenize_suffix
-            && let Some(suffix) = &request.suffix
-        {
-            if self.nonstandard.reuse_tokens {
-                let mut tokens = Vec::new();
+            if let Some(suffix) = request.suffix {
+                let suffix = segment_text(suffix);
 
-                for segment in suffix.iter() {
-                    match segment {
-                        PromptSegment::Tokens { model, ids, .. }
-                            if Some(model) == model_identifier.as_ref() =>
-                        {
-                            tokens.extend(ids);
-                        }
-                        segment => tokens.extend(
-                            cache
-                                .tokenize(request.model_identifier, segment.bytes(), |bytes| {
-                                    self.tokenize(client, &headers, bytes)
-                                })
-                                .await?,
-                        ),
-                    }
+                if !suffix.is_empty() {
+                    body.insert("suffix".to_string(), Value::String(suffix));
                 }
-
-                tokens
-            } else {
-                self.tokenize(client, &headers, segment_bytes(suffix))
-                    .await?
-            }
-        } else {
-            Vec::new()
-        };
-
-        body.insert(
-            "prompt".to_string(),
-            if prefix_tokens.is_empty() {
-                Value::String(segment_text(&request.prefix))
-            } else {
-                Value::from(prefix_tokens)
-            },
-        );
-
-        if let Some(suffix) = &request.suffix {
-            let suffix = segment_text(suffix);
-
-            if !suffix.is_empty() || !suffix_tokens.is_empty() {
-                body.insert(
-                    "suffix".to_string(),
-                    if suffix_tokens.is_empty() {
-                        Value::String(suffix)
-                    } else {
-                        Value::from(suffix_tokens)
-                    },
-                );
             }
         }
 
@@ -552,9 +397,6 @@ pub struct OpenAIChatCompletionsConfig {
 
     parameters: Vec<(String, String)>,
     headers: Vec<(String, String)>,
-
-    #[serde(default)]
-    nonstandard: NonStandardOpenAIModifications,
 }
 
 fn default_message_role() -> String {
@@ -562,14 +404,12 @@ fn default_message_role() -> String {
 }
 
 impl OpenAIChatCompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
+    pub fn ui(&mut self, ui: &mut Ui) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
             .ui(ui)
             .on_hover_text("Endpoint URL");
-
-        self.nonstandard.ui(ui, id, true);
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);
 
@@ -615,21 +455,17 @@ impl OpenAIChatCompletionsConfig {
 
         options.echo = false;
 
-        let mut message = Map::with_capacity(self.nonstandard.chat_message_custom_fields.len() + 2);
-
-        build_json_object(&mut message, &self.nonstandard.chat_message_custom_fields);
-
-        message.insert("role".to_string(), Value::String(self.message_role.clone()));
-        message.insert(
-            "content".to_string(),
-            Value::String(segment_text(&request.prefix)),
-        );
-
         let mut messages =
             Vec::with_capacity(self.prefix_messages.len() + self.suffix_messages.len() + 1);
 
         build_json_list(&mut messages, &self.prefix_messages);
-        messages.push(Value::Object(message));
+        messages.push(Value::Object(Map::from_iter([
+            ("role".to_string(), Value::String(self.message_role.clone())),
+            (
+                "content".to_string(),
+                Value::String(segment_text(request.prefix)),
+            ),
+        ])));
         build_json_list(&mut messages, &self.suffix_messages);
 
         body.insert("messages".to_string(), Value::Array(messages));
@@ -638,68 +474,6 @@ impl OpenAIChatCompletionsConfig {
             post_json(client, &self.endpoint, headers, body).await?,
             options,
         )
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(default)]
-pub struct NonStandardOpenAIModifications {
-    tokenization_endpoint: String,
-    reuse_tokens: bool,
-    #[serde(default)]
-    tokenize_suffix: bool,
-
-    chat_message_custom_fields: Vec<(String, String)>,
-}
-
-impl Default for NonStandardOpenAIModifications {
-    fn default() -> Self {
-        Self {
-            tokenization_endpoint: String::new(),
-            reuse_tokens: true,
-            tokenize_suffix: false,
-            chat_message_custom_fields: Vec::new(),
-        }
-    }
-}
-
-impl NonStandardOpenAIModifications {
-    fn is_standard(&self) -> bool {
-        self.tokenization_endpoint.is_empty() && self.chat_message_custom_fields.is_empty()
-    }
-    fn ui(&mut self, ui: &mut Ui, id: &Ulid, is_chat: bool) {
-        CollapsingHeader::new("Non-standard API modifications")
-            .id_salt(id)
-            .default_open(!self.is_standard())
-            .show(ui, |ui| {
-                if is_chat {
-                    config_map_group(
-                        ui,
-                        "Additional input message parameters:",
-                        &mut self.chat_message_custom_fields,
-                        0.675,
-                        0.825,
-                    );
-                } else {
-                    TextEdit::singleline(&mut self.tokenization_endpoint)
-                        .hint_text("Tapestry-Tokenize Endpoint")
-                        .desired_width(ui.spacing().text_edit_width * 1.5)
-                        .ui(ui)
-                        .on_hover_text("Tapestry-Tokenize Endpoint");
-
-                    if !self.tokenization_endpoint.is_empty() {
-                        ui.checkbox(
-                            &mut self.reuse_tokens,
-                            "(Opportunistically) reuse output token IDs",
-                        ).on_hover_text("Reuses token IDs from the model's output whenever possible rather than retokenizing the input.\n\nThis may improve output quality, especially when nodes are being generated by one model rather than an ensemble of models.");
-
-                        ui.checkbox(
-                            &mut self.tokenize_suffix,
-                            "Tokenize suffix",
-                        );
-                    }
-                }
-            });
     }
 }
 

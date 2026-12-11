@@ -12,7 +12,6 @@ use super::{
     openai::{
         OpenAIChatCompletionsConfig, OpenAIChatCompletionsTemplate, OpenAICompletionsConfig,
         OpenAICompletionsTemplate, OpenAIEmbeddingsConfig,
-        TapestryTokenizeOpenAICompletionsTemplate,
     },
     parameters::InferenceParameters,
     shared::{EndpointRequest, EndpointResponse, InferenceCache},
@@ -204,7 +203,7 @@ impl InferenceModel {
 
         let old = self.endpoint.clone();
 
-        self.endpoint.ui(ui, id);
+        self.endpoint.ui(ui);
 
         if self.endpoint != old {
             trace!("Updating identifier for {}", id);
@@ -219,7 +218,6 @@ enum EndpointTemplate {
     None,
     OpenAICompletions(OpenAICompletionsTemplate),
     OpenAIChatCompletions(OpenAIChatCompletionsTemplate),
-    TapestryTokenizeOpenAICompletions(TapestryTokenizeOpenAICompletionsTemplate),
 }
 
 impl EndpointTemplate {
@@ -232,9 +230,6 @@ impl EndpointTemplate {
                     let templates = [
                         Self::None,
                         Self::OpenAICompletions(OpenAICompletionsTemplate::default()),
-                        Self::TapestryTokenizeOpenAICompletions(
-                            TapestryTokenizeOpenAICompletionsTemplate::default(),
-                        ),
                         Self::OpenAIChatCompletions(OpenAIChatCompletionsTemplate::default()),
                     ];
 
@@ -251,7 +246,6 @@ impl EndpointTemplate {
             Self::None => {}
             Self::OpenAICompletions(template) => template.ui(ui),
             Self::OpenAIChatCompletions(template) => template.ui(ui),
-            Self::TapestryTokenizeOpenAICompletions(template) => template.ui(ui),
         }
     }
     fn build(&mut self) -> Option<EndpointConfig> {
@@ -262,9 +256,6 @@ impl EndpointTemplate {
             }
             Self::OpenAIChatCompletions(template) => {
                 template.build().map(EndpointConfig::OpenAIChatCompletions)
-            }
-            Self::TapestryTokenizeOpenAICompletions(template) => {
-                template.build().map(EndpointConfig::OpenAICompletions)
             }
         };
 
@@ -279,9 +270,6 @@ impl EndpointTemplate {
             Self::None => "Choose template...",
             Self::OpenAICompletions(_) => "OpenAI-style Completions (Recommended)",
             Self::OpenAIChatCompletions(_) => "OpenAI-style ChatCompletions",
-            Self::TapestryTokenizeOpenAICompletions(_) => {
-                "OpenAI-style Completions + Tapestry Tokenize"
-            }
         }
     }
 }
@@ -299,10 +287,10 @@ impl EndpointConfig {
             Self::OpenAIChatCompletions(_) => "OpenAI-style ChatCompletions",
         }
     }
-    fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
+    fn ui(&mut self, ui: &mut Ui) {
         match self {
-            Self::OpenAICompletions(endpoint) => endpoint.ui(ui, id),
-            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(ui, id),
+            Self::OpenAICompletions(endpoint) => endpoint.ui(ui),
+            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(ui),
         }
     }
     fn label(&self) -> &str {

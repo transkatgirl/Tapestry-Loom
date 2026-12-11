@@ -115,16 +115,15 @@ pub struct EndpointResponse {
     pub finish_reason: Option<String>,
 }
 
-pub fn segment_bytes(segments: &[PromptSegment]) -> Vec<u8> {
+pub fn segment_bytes(segments: impl IntoIterator<Item = PromptSegment>) -> Vec<u8> {
     segments
-        .iter()
-        .flat_map(|segment| segment.bytes())
-        .copied()
+        .into_iter()
+        .flat_map(|segment| segment.into_bytes())
         .collect()
 }
 
-pub fn segment_text(segments: &[PromptSegment]) -> String {
-    String::from_utf8_lossy(&segment_bytes(segments)).into_owned()
+pub fn segment_text(segments: impl IntoIterator<Item = PromptSegment>) -> String {
+    String::from_utf8_lossy_owned(segment_bytes(segments))
 }
 
 pub async fn error_for_status(response: Response) -> Result<Response, anyhow::Error> {
