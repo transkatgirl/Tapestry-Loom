@@ -1,99 +1,79 @@
-use std::{collections::HashMap, hash::Hash, sync::Arc};
+use std::{num::NonZeroUsize, path::PathBuf, sync::Arc};
 
-use anyhow::anyhow;
-use linked_hash_map::LinkedHashMap;
-use log::trace;
+use anyhow::{Error, anyhow};
+use lru::LruCache;
 use parking_lot::Mutex;
 use reqwest::Response;
 use tapestry_weave::InnerNodeContent;
-use tokio::sync::Mutex as AsyncMutex;
+use tokenizers::Tokenizer;
+use tokio::{sync::Mutex as AsyncMutex, task};
 use ulid::Ulid;
 
 use super::PromptSegment;
 
-const EMBEDDING_CACHE_MAX_SIZE: usize = 512;
-const TOKENIZATION_CACHE_MAX_SIZE: usize = 16384;
+const EMBEDDING_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(512).unwrap();
+const TOKENIZER_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(8).unwrap();
 
-type EmbeddingCache = LinkedHashMap<Vec<u8>, Vec<f32>>;
-type TokenizationCache = LinkedHashMap<Vec<u8>, Vec<u64>>;
+type EmbeddingCache = LruCache<Vec<u8>, Vec<f32>>;
+type TokenizerCache = LruCache<Ulid, Arc<Tokenizer>>;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct InferenceCache {
+    model_dir: Arc<PathBuf>,
     embeddings: Arc<Mutex<EmbeddingCache>>,
-    tokens: Arc<Mutex<HashMap<Ulid, Arc<AsyncMutex<TokenizationCache>>>>>,
+    tokenizers: Arc<AsyncMutex<TokenizerCache>>,
 }
 
 impl InferenceCache {
+    pub fn new(storage_dir: PathBuf) -> Self {
+        Self {
+            model_dir: Arc::new(storage_dir.join("models")),
+            embeddings: Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE))),
+            tokenizers: Arc::new(AsyncMutex::new(LruCache::new(TOKENIZER_CACHE_MAX_SIZE))),
+        }
+    }
+    pub fn model_path(&self, model: Ulid) -> PathBuf {
+        self.model_dir.join(format!("{model}"))
+    }
     pub fn clear_embeddings(&mut self) {
-        self.embeddings = Arc::default();
+        self.embeddings = Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE)));
     }
     pub fn retain_models(&self, mut keep: impl FnMut(&Ulid) -> bool) {
-        self.tokens.lock().retain(|identifier, _| keep(identifier));
+        self.tokenizers
+            .blocking_lock()
+            .retain(|identifier, _| keep(identifier));
     }
     pub async fn embed(
         &self,
         bytes: Vec<u8>,
         embed: impl AsyncFnOnce(&[u8]) -> Result<Vec<f32>, anyhow::Error>,
     ) -> Result<Vec<f32>, anyhow::Error> {
-        if let Some(embedding) = self.embeddings.lock().get_refresh(&bytes) {
+        if let Some(embedding) = self.embeddings.lock().get(&bytes) {
             return Ok(embedding.clone());
         }
 
         let embedding = embed(&bytes).await?;
 
-        insert_bounded(
-            &mut self.embeddings.lock(),
-            bytes,
-            embedding.clone(),
-            EMBEDDING_CACHE_MAX_SIZE,
-        );
+        self.embeddings.lock().push(bytes, embedding.clone());
 
         Ok(embedding)
     }
-    pub async fn tokenize(
-        &self,
-        identifier: Ulid,
-        bytes: &[u8],
-        tokenize: impl AsyncFnOnce(Vec<u8>) -> Result<Vec<u64>, anyhow::Error>,
-    ) -> Result<Vec<u64>, anyhow::Error> {
-        let model_cache = self.tokens.lock().entry(identifier).or_default().clone();
+    pub async fn tokenizer(&self, model: Ulid) -> Result<Arc<Tokenizer>, anyhow::Error> {
+        let mut tokenizers = self.tokenizers.lock().await;
 
-        let bytes_printable = String::from_utf8_lossy(bytes);
-
-        let mut model_cache = model_cache.lock().await;
-
-        if let Some(tokens) = model_cache.get_refresh(bytes) {
-            trace!("Using cached tokenization of {:?}", bytes_printable);
-            return Ok(tokens.clone());
+        if let Some(tokenizer) = tokenizers.get(&model) {
+            return Ok(tokenizer.clone());
         }
 
-        trace!("Tokenizing {:?}", bytes_printable);
+        let path = self.model_dir.join(format!("{model}/tokenizer.json"));
 
-        let tokens = tokenize(bytes.to_owned()).await?;
+        let tokenizer = task::spawn_blocking(|| Tokenizer::from_file(path).map(Arc::new))
+            .await?
+            .map_err(Error::from_boxed)?;
 
-        trace!("{:?} = {:?}", bytes_printable, tokens);
+        tokenizers.push(model, tokenizer.clone());
 
-        insert_bounded(
-            &mut model_cache,
-            bytes.to_owned(),
-            tokens.clone(),
-            TOKENIZATION_CACHE_MAX_SIZE,
-        );
-
-        Ok(tokens)
-    }
-}
-
-fn insert_bounded<K: Hash + Eq, V>(
-    cache: &mut LinkedHashMap<K, V>,
-    key: K,
-    value: V,
-    max_size: usize,
-) {
-    cache.insert(key, value);
-
-    while cache.len() > max_size {
-        cache.pop_front();
+        Ok(tokenizer)
     }
 }
 

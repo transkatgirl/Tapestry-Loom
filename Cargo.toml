@@ -92,7 +92,7 @@ bytes = "1.12.1"
 ml-distance = "1.0.1"
 elkai-rs = "0.1.7"
 base64 = "0.23.1"
-linked-hash-map = "0.5.6"
+lru = "0.19.2"
 ulid = { version = "3.0.0", features = [
 	"serde",
 ] }

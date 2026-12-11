@@ -253,7 +253,7 @@ impl InferenceEngine {
             client,
             client_config,
             embedding_config,
-            cache: InferenceCache::default(),
+            cache: InferenceCache::new(storage_dir),
             documents: HashMap::with_capacity(8),
         })
     }
