@@ -1,15 +1,14 @@
-use std::{num::NonZeroUsize, path::PathBuf, sync::Arc};
+use std::{num::NonZeroUsize, ops::Range, path::PathBuf, sync::Arc};
 
-use anyhow::{Error, anyhow};
+use anyhow::anyhow;
 use lru::LruCache;
 use parking_lot::Mutex;
 use reqwest::Response;
 use tapestry_weave::InnerNodeContent;
-use tokenizers::Tokenizer;
 use tokio::{sync::Mutex as AsyncMutex, task};
 use ulid::Ulid;
 
-use super::PromptSegment;
+use super::{PromptSegment, tokenizer::Tokenizer};
 
 const EMBEDDING_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(512).unwrap();
 const TOKENIZER_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(8).unwrap();
@@ -65,11 +64,10 @@ impl InferenceCache {
             return Ok(tokenizer.clone());
         }
 
-        let path = self.model_dir.join(format!("{model}/tokenizer.json"));
+        let path = self.model_path(model);
 
-        let tokenizer = task::spawn_blocking(|| Tokenizer::from_file(path).map(Arc::new))
-            .await?
-            .map_err(Error::from_boxed)?;
+        let tokenizer =
+            task::spawn_blocking(move || Tokenizer::load(&path).map(Arc::new)).await??;
 
         tokenizers.push(model, tokenizer.clone());
 
@@ -81,6 +79,7 @@ impl InferenceCache {
 pub struct EndpointRequest {
     pub prefix: Vec<PromptSegment>,
     pub suffix: Option<Vec<PromptSegment>>,
+    pub masks: Option<Vec<Range<usize>>>,
     pub parameters: Vec<(String, String)>,
     pub model_identifier: Ulid,
 }

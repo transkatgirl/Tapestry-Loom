@@ -1,18 +1,28 @@
+use std::{fs, ops::Range, path::Path};
+
 use anyhow::anyhow;
 use eframe::egui::Ui;
 use serde::{Deserialize, Serialize};
 use tapestry_weave::LongId;
+use tokenizers::Tokenizer as HFTokenizer;
+use tokio::task;
+use ulid::Ulid;
 
-use crate::inference::{PromptSegment, shared::InferenceCache};
+pub mod format;
+
+use crate::inference::{PromptSegment, shared::InferenceCache, tokenizer::format::SpecialTokens};
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
-pub enum TokenizerConfig {
+pub enum TokenizerSettings {
     #[default]
     None,
-    Tokenizers {},
+    Tokenizers {
+        send_special_tokens: bool,
+        override_special: Option<SpecialTokens>,
+    },
 }
 
-impl TokenizerConfig {
+impl TokenizerSettings {
     pub fn ui(&mut self, ui: &mut Ui) {
         // TODO
     }
@@ -22,28 +32,71 @@ impl TokenizerConfig {
             Self::Tokenizers { .. } => true,
         }
     }
-    pub fn tokenize(
+    pub async fn tokenize(
         &self,
         prefix: Vec<PromptSegment>,
         suffix: Option<Vec<PromptSegment>>,
-        model_identifier: LongId,
+        masks: Option<Vec<Range<usize>>>,
+        model: Ulid,
         cache: &InferenceCache,
     ) -> Result<Vec<u64>, anyhow::Error> {
-        let Self::Tokenizers {} = self else {
+        let Self::Tokenizers {
+            send_special_tokens,
+            override_special,
+        } = self.clone()
+        else {
             return Err(anyhow!("No tokenizer loaded"));
         };
 
-        for segment in prefix {
-            match segment.into_tokens(model_identifier) {
-                Ok(tokens) => {}
-                Err(bytes) => {}
+        let tokenizer = cache.tokenizer(model).await?;
+
+        let model = LongId::new(model.0).unwrap();
+
+        task::spawn_blocking(move || {
+            let mut tokenized = Vec::new();
+            let mut sum = String::new();
+
+            for segment in prefix {
+                match segment.into_tokens(model) {
+                    Ok(tokens) => {
+                        if !sum.is_empty() {
+                            // TODO
+                        }
+
+                        tokenized.extend(tokens);
+                    }
+                    Err(bytes) => {}
+                }
             }
-        }
 
-        for segment in suffix {}
+            if !sum.is_empty() {
+                // TODO
+            }
 
-        // TODO
+            for segment in suffix {}
 
-        todo!()
+            // TODO
+
+            Ok(tokenized)
+        })
+        .await?
+    }
+}
+
+pub struct Tokenizer {
+    tokenizer: HFTokenizer,
+    special_tokens: SpecialTokens,
+}
+
+impl Tokenizer {
+    pub fn load(root: &Path) -> Result<Self, anyhow::Error> {
+        let tokenizer = serde_json::from_slice(&fs::read(root.join("tokenizer.json"))?)?;
+        let tokenizer_config =
+            serde_json::from_slice(&fs::read(root.join("tokenizer_config.json"))?)?;
+
+        Ok(Self {
+            special_tokens: SpecialTokens::from_config(&tokenizer, tokenizer_config),
+            tokenizer,
+        })
     }
 }

@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    ops::Range,
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -74,6 +75,7 @@ pub struct GenerationTarget {
     pub child: Option<u64>,
     pub prefix: Vec<PromptSegment>,
     pub suffix: Option<Vec<PromptSegment>>,
+    pub masks: Option<Vec<Range<usize>>>,
 }
 
 struct GenerationHandle {
@@ -108,6 +110,7 @@ impl InferenceRequest {
         child: Option<ShortId>,
         prefix: Vec<PromptSegment>,
         suffix: Option<Vec<PromptSegment>>,
+        masks: Option<Vec<Range<usize>>>,
     ) -> Self {
         Self::Generate(GenerationTarget {
             parent: parent.map(|id| {
@@ -122,6 +125,7 @@ impl InferenceRequest {
             }),
             prefix,
             suffix,
+            masks,
         })
     }
     pub fn seriate_children(weave: &mut LoggedTapestryWeave, parent: Option<ShortId>) -> Self {
@@ -420,6 +424,7 @@ impl InferenceEngine {
                                 && !response.root
                                 && handle.target.child.is_none()
                                 && handle.target.suffix.is_none()
+                                && handle.target.masks.is_none()
                             {
                                 self.generate(
                                     document,
@@ -437,6 +442,7 @@ impl InferenceEngine {
                                             ))
                                             .collect(),
                                         suffix: None,
+                                        masks: None,
                                     },
                                     &handle.parameters,
                                     handle.depth - 1,
@@ -483,6 +489,7 @@ impl InferenceEngine {
                     let request = EndpointRequest {
                         prefix: target.prefix.clone(),
                         suffix: target.suffix.clone(),
+                        masks: target.masks.clone(),
                         parameters: model_parameters.parameters.clone(),
                         model_identifier: model.identifier,
                     };

@@ -9,7 +9,6 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
-use tapestry_weave::LongId;
 
 use crate::{
     common::ui::{config_list, config_map},
@@ -18,7 +17,7 @@ use crate::{
         shared::{
             EndpointRequest, EndpointResponse, InferenceCache, error_for_status, segment_text,
         },
-        tokenizer::TokenizerConfig,
+        tokenizer::TokenizerSettings,
     },
 };
 
@@ -173,7 +172,7 @@ impl OpenAICompletionsTemplate {
             ),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
-            tokenizer: TokenizerConfig::default(),
+            tokenizer: TokenizerSettings::default(),
         })
     }
 }
@@ -317,7 +316,7 @@ pub struct OpenAICompletionsConfig {
     headers: Vec<(String, String)>,
 
     #[serde(default)]
-    tokenizer: TokenizerConfig,
+    tokenizer: TokenizerSettings,
 }
 
 impl OpenAICompletionsConfig {
@@ -353,12 +352,17 @@ impl OpenAICompletionsConfig {
         if self.tokenizer.should_tokenize() {
             body.insert(
                 "prompt".to_string(),
-                Value::from(self.tokenizer.tokenize(
-                    request.prefix,
-                    request.suffix,
-                    LongId::new(request.model_identifier.0).unwrap(),
-                    cache,
-                )?),
+                Value::from(
+                    self.tokenizer
+                        .tokenize(
+                            request.prefix,
+                            request.suffix,
+                            request.masks,
+                            request.model_identifier,
+                            cache,
+                        )
+                        .await?,
+                ),
             );
         } else {
             body.insert(

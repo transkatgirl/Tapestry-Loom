@@ -276,6 +276,7 @@ impl WeaveUi {
                     suffix.as_ref().and(child),
                     prefix,
                     suffix,
+                    None,
                 ));
 
                 if let Some(parent) = parent {
@@ -1040,6 +1041,7 @@ impl WeaveUi {
                     None,
                     prefix,
                     None,
+                    None,
                 ));
 
                 if response.clicked_with_open_in_background() {
@@ -1265,6 +1267,7 @@ impl WeaveUi {
                 Some(node.id),
                 None,
                 prefix,
+                None,
                 None,
             ));
 
@@ -1842,6 +1845,7 @@ impl WeaveUi {
                         None,
                         prefix,
                         None,
+                        None,
                     ));
 
                     if generate_response.clicked_with_open_in_background() {
@@ -1909,6 +1913,7 @@ impl WeaveUi {
                         Some(node.id),
                         None,
                         prefix,
+                        None,
                         None,
                     ));
 
