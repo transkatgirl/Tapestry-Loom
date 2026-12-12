@@ -102,6 +102,7 @@ impl KnownFIMFormat {
         stop.extend(
             self.stop
                 .iter()
+                .chain(FIM_AUX_STOP)
                 .filter_map(|token| tokenizer.token_to_id(token)),
         );
 
@@ -126,6 +127,22 @@ impl KnownFIMFormat {
         })
     }
 }
+
+// copied from llama.cpp's src/llama-vocab.cpp
+const FIM_AUX_STOP: &[&str] = &[
+    "<|fim_pad|>",
+    "<fim-pad>",
+    "<fim_pad>",
+    "<PAD>",
+    "[PAD]",
+    "<|fim_repo|>",
+    "<|repo_name|>",
+    "<fim-repo>",
+    "<REPO>",
+    "<reponame>",
+    "<|file_sep|>",
+    "<|plamo:file_separator|>",
+];
 
 const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
     // Mellum
@@ -332,6 +349,19 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
             LookupPiece::Token("<|plamo:fim_middle|>"),
         ],
         stop: &["<|plamo:file_separator|>"],
+        skip_suffix_leading_space: false,
+        markers: &[],
+    },
+    // Falcon-H1-Tiny-Coder
+    KnownFIMFormat {
+        template: &[
+            LookupPiece::Token("<|prefix|>"),
+            LookupPiece::Prefix,
+            LookupPiece::Token("<|suffix|>"),
+            LookupPiece::Suffix,
+            LookupPiece::Token("<|middle|>"),
+        ],
+        stop: &["<|end_of_text|>"],
         skip_suffix_leading_space: false,
         markers: &[],
     },
