@@ -162,18 +162,18 @@ fn parse_item_logprobs(
     // vllm specific
     let token_ids = json
         .remove("token_ids")
-        .and_then(|v| serde_json::from_value::<Vec<u64>>(v).ok())
+        .and_then(|v| serde_json::from_value::<Vec<u32>>(v).ok())
         // together and fireworks specific
         .or_else(|| {
             logprobs
                 .remove("token_ids")
-                .and_then(|v| serde_json::from_value::<Vec<u64>>(v).ok())
+                .and_then(|v| serde_json::from_value::<Vec<u32>>(v).ok())
         });
 
     // vllm specific
     let prompt_token_ids = json
         .remove("prompt_token_ids")
-        .and_then(|v| serde_json::from_value::<Vec<u64>>(v).ok());
+        .and_then(|v| serde_json::from_value::<Vec<u32>>(v).ok());
 
     let tokens = if let Some(Value::Array(logprobs)) = logprobs.remove("content") {
         let parse_item = |mut item: Map<String, Value>| {
@@ -201,6 +201,7 @@ fn parse_item_logprobs(
                 },
                 id: if let Some(Value::Number(id)) = item.remove("id") // llama.cpp specific
 					&& let Some(id) = id.as_u64()
+                    && let Ok(id) = u32::try_from(id)
                 {
                     Some(id)
                 } else {
