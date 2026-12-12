@@ -145,7 +145,7 @@ pub enum PromptSegment {
     Bytes(Vec<u8>),
     Tokens {
         model: LongId,
-        ids: Vec<u64>,
+        ids: Vec<u32>,
         bytes: Vec<u8>,
     },
 }
@@ -205,7 +205,7 @@ impl PromptSegment {
             Self::Tokens { ids, .. } => ids.is_empty(),
         }
     }
-    pub fn into_tokens(self, model: LongId) -> Result<Vec<u64>, Vec<u8>> {
+    pub fn into_tokens(self, model: LongId) -> Result<Vec<u32>, Vec<u8>> {
         match self {
             Self::Bytes(bytes) => Err(bytes),
             Self::Tokens {

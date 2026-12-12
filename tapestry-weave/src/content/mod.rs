@@ -438,7 +438,7 @@ pub struct InnerNodeToken {
     #[rkyv(with = NicheInto<niching::NaN>)]
     pub logprob: Option<f32>,
     /// The generator-specific numeric ID associated with the token.
-    pub id: Option<u64>,
+    pub id: Option<u32>,
 
     /// The entropy value associated with the current position.
     #[rkyv(with = NicheInto<niching::NaN>)]
@@ -579,7 +579,7 @@ pub enum OriginalToken {
         #[serde(with = "Base64Standard")]
         bytes: Vec<u8>,
         /// The generator-specific numeric ID associated with the token.
-        id: Option<u64>,
+        id: Option<u32>,
         /// The offset within `bytes` where the [`InnerNodeToken`]'s contents begin.
         offset: usize,
     },
@@ -619,7 +619,7 @@ pub struct CounterfactualToken {
     #[rkyv(with = NicheInto<niching::NaN>)]
     pub logprob: Option<f32>,
     /// The generator-specific numeric ID associated with the token.
-    pub id: Option<u64>,
+    pub id: Option<u32>,
 }
 
 impl CounterfactualToken {

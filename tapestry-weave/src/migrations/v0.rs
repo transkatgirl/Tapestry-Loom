@@ -110,7 +110,7 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
                             id: if !modified {
                                 metadata
                                     .shift_remove("token_id")
-                                    .and_then(|value| value.parse::<u64>().ok())
+                                    .and_then(|value| value.parse::<u32>().ok())
                             } else {
                                 None
                             },
@@ -132,7 +132,7 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
                                                             })
                                                         }),
                                                     id: metadata.shift_remove("token_id").and_then(
-                                                        |value| value.parse::<u64>().ok(),
+                                                        |value| value.parse::<u32>().ok(),
                                                     ),
                                                 })
                                                 .collect()

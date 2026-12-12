@@ -39,7 +39,7 @@ impl TokenizerSettings {
         masks: Option<Vec<Range<usize>>>,
         model: Ulid,
         cache: &InferenceCache,
-    ) -> Result<Vec<u64>, anyhow::Error> {
+    ) -> Result<Vec<u32>, anyhow::Error> {
         let Self::Tokenizers {
             send_special_tokens,
             override_special,
