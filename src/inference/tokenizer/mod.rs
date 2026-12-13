@@ -4,7 +4,7 @@ use anyhow::{Error, anyhow};
 use eframe::egui::Ui;
 use serde::{Deserialize, Serialize};
 use tapestry_weave::LongId;
-use tokenizers::{Encoding, Tokenizer as HFTokenizer};
+use tokenizers::Tokenizer as HFTokenizer;
 use tokio::task;
 use ulid::Ulid;
 
@@ -22,7 +22,8 @@ pub enum TokenizerSettings {
     None,
     Tokenizers {
         send_bos: bool,
-        //override_special: Option<SpecialTokens>,
+        allow_fim: bool,
+        allow_mask: bool,
     },
 }
 
@@ -46,7 +47,8 @@ impl TokenizerSettings {
     ) -> Result<Vec<u32>, anyhow::Error> {
         let Self::Tokenizers {
             send_bos,
-            //override_special,
+            allow_fim,
+            allow_mask,
         } = self.clone()
         else {
             return Err(anyhow!("No tokenizer loaded"));
@@ -58,88 +60,80 @@ impl TokenizerSettings {
 
         let tokenizer = cache.tokenizer(model).await?;
 
-        if suffix.is_some() && tokenizer.special_tokens.fim.is_none() {
+        if suffix.is_some() && (tokenizer.special_tokens.fim.is_none() || !allow_fim) {
             return Err(anyhow!("The specified tokenizer does not support FIM"));
         }
 
-        if masks.is_some() && tokenizer.special_tokens.mask.is_none() {
+        if masks.is_some() && (tokenizer.special_tokens.mask.is_none() || !allow_mask) {
             return Err(anyhow!("The specified tokenizer does not support masking"));
         }
 
         let model = LongId::new(model.0).unwrap();
 
         task::spawn_blocking(move || {
-            let tokenize =
-                |segments: Vec<PromptSegment>, masks: Vec<Range<usize>>, prepend: bool| {
-                    let mut tokenized = Vec::new();
-                    let mut sum = Vec::new();
+            let tokenize = |segments: Vec<PromptSegment>,
+                            masks: Vec<Range<usize>>,
+                            prepend: bool| {
+                let mut tokenized = Vec::new();
+                let mut sum = Vec::new();
 
-                    let mut base = 0;
-                    let apply_mask = |token: u32, range: Range<usize>| {
-                        if masks
-                            .iter()
-                            .any(|m| m.start < range.end && range.start < m.end)
-                            && let Some(mask) = tokenizer.special_tokens.mask
-                        {
-                            mask
-                        } else {
-                            token
-                        }
-                    };
-
-                    for segment in segments {
-                        match segment.into_tokens(model) {
-                            Ok(tokens) => {
-                                if !sum.is_empty() {
-                                    let encoding =
-                                        tokenizer.encode(&sum, prepend && tokenized.is_empty())?;
-
-                                    tokenized.extend(
-                                        encoding
-                                            .get_ids()
-                                            .iter()
-                                            .copied()
-                                            .zip(encoding.get_offsets().iter().copied())
-                                            .map(|(token, (start, end))| {
-                                                apply_mask(token, start + base..end + base)
-                                            }),
-                                    );
-
-                                    base += sum.len();
-                                    sum.clear();
-                                }
-
-                                let len = tokens.last().map(|(_, range)| range.end).unwrap_or(0);
-
-                                tokenized.extend(tokens.into_iter().map(|(token, range)| {
-                                    apply_mask(token, range.start + base..range.end + base)
-                                }));
-
-                                base += len;
-                            }
-                            Err(bytes) => {
-                                sum.extend(bytes);
-                            }
-                        }
+                let mut base = 0;
+                let apply_mask = |token: u32, range: Range<usize>| {
+                    if masks
+                        .iter()
+                        .any(|m| m.start < range.end && range.start < m.end)
+                        && let Some(mask) = tokenizer.special_tokens.mask
+                    {
+                        mask
+                    } else {
+                        token
                     }
-
-                    if !sum.is_empty() {
-                        let encoding = tokenizer.encode(&sum, prepend && tokenized.is_empty())?;
-
-                        tokenized.extend(
-                            encoding
-                                .get_ids()
-                                .iter()
-                                .copied()
-                                .zip(encoding.get_offsets().iter().copied())
-                                .map(|(token, (start, end))| {
-                                    apply_mask(token, start + base..end + base)
-                                }),
-                        );
-                    }
-
-                    Ok::<_, Error>(tokenized)
                 };
+
+                for segment in segments {
+                    match segment.into_tokens(model) {
+                        Ok(tokens) => {
+                            if !sum.is_empty() {
+                                tokenized.extend(
+                                    tokenizer
+                                        .encode(&sum, prepend && tokenized.is_empty())?
+                                        .into_iter()
+                                        .map(|(token, range)| {
+                                            apply_mask(token, range.start + base..range.end + base)
+                                        }),
+                                );
+
+                                base += sum.len();
+                                sum.clear();
+                            }
+
+                            let len = tokens.last().map(|(_, range)| range.end).unwrap_or(0);
+
+                            tokenized.extend(tokens.into_iter().map(|(token, range)| {
+                                apply_mask(token, range.start + base..range.end + base)
+                            }));
+
+                            base += len;
+                        }
+                        Err(bytes) => {
+                            sum.extend(bytes);
+                        }
+                    }
+                }
+
+                if !sum.is_empty() {
+                    tokenized.extend(
+                        tokenizer
+                            .encode(&sum, prepend && tokenized.is_empty())?
+                            .into_iter()
+                            .map(|(token, range)| {
+                                apply_mask(token, range.start + base..range.end + base)
+                            }),
+                    );
+                }
+
+                Ok::<_, Error>(tokenized)
+            };
 
             let mut tokenized = Vec::new();
 
@@ -191,18 +185,68 @@ impl Tokenizer {
             tokenizer,
         })
     }
-    fn encode(&self, bytes: &[u8], prepend: bool) -> Result<Encoding, anyhow::Error> {
-        if prepend {
-            &self.tokenizer
-        } else {
-            self.continuation_tokenizer
-                .as_ref()
-                .unwrap_or(&self.tokenizer)
+    fn encode(
+        &self,
+        bytes: &[u8],
+        prepend: bool,
+    ) -> Result<Vec<(u32, Range<usize>)>, anyhow::Error> {
+        let mut tokens = Vec::new();
+        let mut position = 0;
+        let mut invalid_start = 0;
+
+        for chunk in bytes.utf8_chunks() {
+            let valid = chunk.valid();
+
+            if !valid.is_empty() {
+                self.encode_invalid(bytes, invalid_start..position, &mut tokens)?;
+
+                let encoding = if prepend && position == 0 {
+                    &self.tokenizer
+                } else {
+                    self.continuation_tokenizer
+                        .as_ref()
+                        .unwrap_or(&self.tokenizer)
+                }
+                .encode(valid, false)
+                .map_err(Error::from_boxed)?;
+
+                tokens.extend(
+                    encoding
+                        .get_ids()
+                        .iter()
+                        .zip(encoding.get_offsets())
+                        .map(|(&id, &(start, end))| (id, position + start..position + end)),
+                );
+
+                position += valid.len();
+                invalid_start = position;
+            }
+
+            position += chunk.invalid().len();
         }
-        .encode(
-            str::from_utf8(bytes).map_err(|_| anyhow!("Segment is invalid UTF-8"))?, // TODO
-            false,
-        )
-        .map_err(Error::from_boxed)
+
+        self.encode_invalid(bytes, invalid_start..position, &mut tokens)?;
+
+        Ok(tokens)
+    }
+    fn encode_invalid(
+        &self,
+        bytes: &[u8],
+        range: Range<usize>,
+        output: &mut Vec<(u32, Range<usize>)>,
+    ) -> Result<(), anyhow::Error> {
+        if range.is_empty() {
+            return Ok(());
+        }
+
+        let offset = range.start;
+
+        self.special_tokens
+            .byte
+            .as_ref()
+            .ok_or_else(|| anyhow!("The specified tokenizer cannot encode invalid UTF-8"))?
+            .encode(&self.tokenizer, &bytes[range], offset, output);
+
+        Ok(())
     }
 }
