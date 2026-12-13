@@ -145,7 +145,7 @@ pub enum PromptSegment {
     Bytes(Vec<u8>),
     Tokens {
         model: LongId,
-        ids: Vec<u32>,
+        ids: Vec<(u32, Range<usize>)>,
         bytes: Vec<u8>,
     },
 }
@@ -171,10 +171,22 @@ impl PromptSegment {
                                 let bytes =
                                     run.iter().flat_map(|token| &token.bytes).copied().collect();
 
+                                let mut i: usize = 0;
+
                                 if is_usable(&run[0]) {
                                     Self::Tokens {
                                         model,
-                                        ids: run.iter().filter_map(|token| token.id).collect(),
+                                        ids: run
+                                            .iter()
+                                            .filter_map(|token| {
+                                                token.id.map(|t| {
+                                                    let range = i..(i + token.bytes.len());
+                                                    i += token.bytes.len();
+
+                                                    (t, range)
+                                                })
+                                            })
+                                            .collect(),
                                         bytes,
                                     }
                                 } else {
@@ -205,7 +217,7 @@ impl PromptSegment {
             Self::Tokens { ids, .. } => ids.is_empty(),
         }
     }
-    pub fn into_tokens(self, model: LongId) -> Result<Vec<u32>, Vec<u8>> {
+    pub fn into_tokens(self, model: LongId) -> Result<Vec<(u32, Range<usize>)>, Vec<u8>> {
         match self {
             Self::Bytes(bytes) => Err(bytes),
             Self::Tokens {

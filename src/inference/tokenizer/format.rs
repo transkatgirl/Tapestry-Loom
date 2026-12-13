@@ -1,9 +1,12 @@
-use std::slice;
+use std::{mem, slice};
 
 use hf_chat_template::{TokenField, TokenizerConfig};
 use serde_json::{Value, from_value};
 use tapestry_weave::universal_weave::indexmap::IndexMap;
-use tokenizers::Tokenizer as HFTokenizer;
+use tokenizers::{
+    NormalizerWrapper, PreTokenizerWrapper, Tokenizer as HFTokenizer,
+    decoders::metaspace::PrependScheme, normalizers::Sequence,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -470,5 +473,74 @@ impl SpecialTokens {
             .into_iter()
             .chain(self.fim.iter().flat_map(|f| f.stop.iter().copied()))
             .chain(self.other_stop.iter().copied())
+    }
+}
+
+pub fn continuation_tokenizer(
+    tokenizer: &HFTokenizer,
+) -> Result<Option<HFTokenizer>, anyhow::Error> {
+    let mut changed = false;
+
+    let normalizer = tokenizer
+        .get_normalizer()
+        .cloned()
+        .and_then(|normalizer| strip_prepend_normalizer(normalizer, &mut changed));
+
+    let mut pre_tokenizer = tokenizer.get_pre_tokenizer().cloned();
+
+    changed |= pre_tokenizer
+        .as_mut()
+        .is_some_and(disable_prepend_pre_tokenizer);
+
+    if !changed {
+        return Ok(None);
+    }
+
+    let mut tokenizer = tokenizer.clone();
+
+    tokenizer
+        .with_normalizer(normalizer)
+        .map_err(anyhow::Error::from_boxed)?
+        .with_pre_tokenizer(pre_tokenizer);
+
+    Ok(Some(tokenizer))
+}
+
+fn strip_prepend_normalizer(
+    normalizer: NormalizerWrapper,
+    changed: &mut bool,
+) -> Option<NormalizerWrapper> {
+    match normalizer {
+        NormalizerWrapper::Prepend(prepend) if matches!(prepend.prepend.as_str(), "▁" | " ") => {
+            *changed = true;
+            None
+        }
+        NormalizerWrapper::Sequence(sequence) => Some(
+            Sequence::new(
+                sequence
+                    .into_iter()
+                    .filter_map(|normalizer| strip_prepend_normalizer(normalizer, changed))
+                    .collect(),
+            )
+            .into(),
+        ),
+        normalizer => Some(normalizer),
+    }
+}
+
+fn disable_prepend_pre_tokenizer(pre_tokenizer: &mut PreTokenizerWrapper) -> bool {
+    match pre_tokenizer {
+        PreTokenizerWrapper::Metaspace(metaspace) => {
+            mem::replace(&mut metaspace.prepend_scheme, PrependScheme::Never)
+                != PrependScheme::Never
+        }
+        PreTokenizerWrapper::ByteLevel(byte_level) => mem::take(&mut byte_level.add_prefix_space),
+        PreTokenizerWrapper::Sequence(sequence) => sequence
+            .as_mut()
+            .iter_mut()
+            .fold(false, |changed, pre_tokenizer| {
+                disable_prepend_pre_tokenizer(pre_tokenizer) | changed
+            }),
+        _ => false,
     }
 }
