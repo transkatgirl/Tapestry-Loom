@@ -543,6 +543,7 @@ impl ByteTokens {
                 })
             });
 
+        // fix for tokenizers <0.13.3
         let unspecified = !byte_fallback && !byte_level;
 
         (byte_fallback || unspecified)
