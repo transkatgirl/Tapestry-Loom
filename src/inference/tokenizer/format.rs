@@ -4,8 +4,8 @@ use hf_chat_template::{TokenField, TokenizerConfig};
 use serde_json::{Value, from_value};
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 use tokenizers::{
-    Model, NormalizerWrapper, PreTokenizerWrapper, Tokenizer as HFTokenizer,
-    decoders::metaspace::PrependScheme, normalizers::Sequence,
+    DecoderWrapper, Model, ModelWrapper, NormalizerWrapper, PreTokenizerWrapper,
+    Tokenizer as HFTokenizer, decoders::metaspace::PrependScheme, normalizers::Sequence,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -519,10 +519,41 @@ impl ByteTokens {
             Some(ids)
         };
 
-        lookup(&|byte| format!("<0x{byte:02X}>"))
+        let decoder = tokenizer.get_decoder();
+
+        let byte_fallback = match model {
+            ModelWrapper::BPE(bpe) => bpe.byte_fallback,
+            ModelWrapper::Unigram(unigram) => unigram.byte_fallback(),
+            _ => false,
+        } || decoder.is_some_and(|decoder| {
+            decoder_contains(decoder, |decoder| {
+                matches!(decoder, DecoderWrapper::ByteFallback(_))
+            })
+        });
+
+        let byte_level = tokenizer
+            .get_normalizer()
+            .is_some_and(normalizer_is_byte_level)
+            || tokenizer
+                .get_pre_tokenizer()
+                .is_some_and(pre_tokenizer_is_byte_level)
+            || decoder.is_some_and(|decoder| {
+                decoder_contains(decoder, |decoder| {
+                    matches!(decoder, DecoderWrapper::ByteLevel(_))
+                })
+            });
+
+        let unspecified = !byte_fallback && !byte_level;
+
+        (byte_fallback || unspecified)
+            .then(|| lookup(&|byte| format!("<0x{byte:02X}>")))
+            .flatten()
             .map(Self::SentencePiece)
             .or_else(|| {
-                lookup(&|byte| BYTE_LEVEL_CHARS[byte as usize].to_string()).map(Self::ByteLevel)
+                (byte_level || unspecified)
+                    .then(|| lookup(&|byte| BYTE_LEVEL_CHARS[byte as usize].to_string()))
+                    .flatten()
+                    .map(Self::ByteLevel)
             })
     }
     pub fn encode(
@@ -584,6 +615,36 @@ impl ByteTokens {
         }
 
         Ok(())
+    }
+}
+
+fn decoder_contains(decoder: &DecoderWrapper, predicate: fn(&DecoderWrapper) -> bool) -> bool {
+    match decoder {
+        DecoderWrapper::Sequence(sequence) => sequence
+            .get_decoders()
+            .iter()
+            .any(|decoder| decoder_contains(decoder, predicate)),
+        decoder => predicate(decoder),
+    }
+}
+
+fn normalizer_is_byte_level(normalizer: &NormalizerWrapper) -> bool {
+    match normalizer {
+        NormalizerWrapper::ByteLevel(_) => true,
+        NormalizerWrapper::Sequence(sequence) => {
+            sequence.as_ref().iter().any(normalizer_is_byte_level)
+        }
+        _ => false,
+    }
+}
+
+fn pre_tokenizer_is_byte_level(pre_tokenizer: &PreTokenizerWrapper) -> bool {
+    match pre_tokenizer {
+        PreTokenizerWrapper::ByteLevel(_) => true,
+        PreTokenizerWrapper::Sequence(sequence) => {
+            sequence.as_ref().iter().any(pre_tokenizer_is_byte_level)
+        }
+        _ => false,
     }
 }
 
