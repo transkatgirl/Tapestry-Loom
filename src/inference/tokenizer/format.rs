@@ -9,9 +9,10 @@ use tokenizers::{
 };
 
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 enum LookupPiece {
     Bos,
-    //Eos,
+    Eos,
     Token(&'static str),
     Prefix,
     Suffix,
@@ -251,6 +252,8 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FIMPiece {
+    Bos,
+    Eos,
     Token(u32),
     Prefix,
     Suffix,
@@ -264,31 +267,23 @@ pub struct FIMFormat {
 }
 
 impl FIMFormat {
-    fn from_config(tokenizer: &HFTokenizer, tokenizer_config: &TokenizerConfig) -> Option<Self> {
-        let bos = tokenizer_config
-            .bos_token
-            .as_ref()
-            .and_then(|t| t.as_str())
-            .and_then(|t| tokenizer.token_to_id(t));
-
-        let eos = tokenizer_config
-            .eos_token
-            .as_ref()
-            .and_then(|t| t.as_str())
-            .and_then(|t| tokenizer.token_to_id(t));
-
+    fn from_config(tokenizer: &HFTokenizer, dummy_prefix: &Option<String>) -> Option<Self> {
         KNOWN_FIM_FORMATS
             .iter()
-            .find_map(|format| format.resolve(tokenizer, bos, eos))
+            .find_map(|format| format.resolve(tokenizer, dummy_prefix))
     }
     pub fn format<'a>(
         &'a self,
+        bos: &'a Option<u32>,
+        eos: &'a Option<u32>,
         prefix: &'a [u32],
         suffix: &'a [u32],
     ) -> impl Iterator<Item = u32> + 'a {
         self.template
             .iter()
             .flat_map(|piece| match piece {
+                FIMPiece::Bos => bos.as_slice(),
+                FIMPiece::Eos => eos.as_slice(),
                 FIMPiece::Token(token) => slice::from_ref(token),
                 FIMPiece::Prefix => prefix,
                 FIMPiece::Suffix => suffix,
@@ -314,12 +309,7 @@ const FIM_AUX_STOP: &[&str] = &[
 ];
 
 impl KnownFIMFormat {
-    fn resolve(
-        &self,
-        tokenizer: &HFTokenizer,
-        bos: Option<u32>,
-        _eos: Option<u32>,
-    ) -> Option<FIMFormat> {
+    fn resolve(&self, tokenizer: &HFTokenizer, dummy_prefix: &Option<String>) -> Option<FIMFormat> {
         for marker in self.markers {
             tokenizer.token_to_id(marker)?;
         }
@@ -329,8 +319,8 @@ impl KnownFIMFormat {
 
         for piece in self.template {
             match piece {
-                LookupPiece::Bos => template.extend(bos.map(FIMPiece::Token)),
-                //LookupPiece::Eos => template.extend(eos.map(FIMPiece::Token)),
+                LookupPiece::Bos => template.push(FIMPiece::Bos),
+                LookupPiece::Eos => template.push(FIMPiece::Eos),
                 LookupPiece::Token(token) => {
                     let token = tokenizer.token_to_id(token)?;
 
@@ -356,17 +346,7 @@ impl KnownFIMFormat {
         Some(FIMFormat {
             template,
             stop,
-            skip_suffix_leading_space: self.skip_suffix_leading_space
-                && tokenizer
-                    .encode("a", false)
-                    .ok()
-                    .and_then(|encoding| {
-                        encoding
-                            .get_tokens()
-                            .first()
-                            .map(|token| token.starts_with(['▁', 'Ġ']))
-                    })
-                    .unwrap_or(false),
+            skip_suffix_leading_space: self.skip_suffix_leading_space && dummy_prefix.is_some(),
         })
     }
 }
@@ -382,12 +362,17 @@ pub struct SpecialTokens {
     pub mask: Option<u32>,
     pub fim: Option<FIMFormat>,
     pub byte: Option<ByteTokens>,
+    pub dummy_prefix: Option<String>,
     pub other_special: Vec<u32>,
     pub other_stop: Vec<u32>,
 }
 
 impl SpecialTokens {
-    pub fn from_config(tokenizer: &HFTokenizer, mut tokenizer_config: TokenizerConfig) -> Self {
+    pub fn from_config(
+        tokenizer: &HFTokenizer,
+        continuation_tokenizer: &Option<HFTokenizer>,
+        mut tokenizer_config: TokenizerConfig,
+    ) -> Self {
         let token_to_id = |t: &TokenField| t.as_str().and_then(|t| tokenizer.token_to_id(t));
         let parse_extra = |v: Value| {
             if v.is_array() {
@@ -407,12 +392,23 @@ impl SpecialTokens {
             }
         };
 
+        let dummy_prefix = continuation_tokenizer.as_ref().and_then(|continuation| {
+            tokenizer
+                .encode("x", false)
+                .ok()?
+                .get_tokens()
+                .concat()
+                .strip_suffix(&continuation.encode("x", false).ok()?.get_tokens().concat())
+                .filter(|prefix| !prefix.is_empty())
+                .map(str::to_string)
+        });
+
         Self {
             bos: tokenizer_config.bos_token.as_ref().and_then(token_to_id),
             eos: tokenizer_config.eos_token.as_ref().and_then(token_to_id),
             unk: tokenizer_config.unk_token.as_ref().and_then(token_to_id),
             pad: tokenizer_config.pad_token.as_ref().and_then(token_to_id),
-            fim: FIMFormat::from_config(tokenizer, &tokenizer_config),
+            fim: FIMFormat::from_config(tokenizer, &dummy_prefix),
             byte: ByteTokens::from_tokenizer(tokenizer),
             cls: tokenizer_config
                 .extra
@@ -432,6 +428,7 @@ impl SpecialTokens {
                 .and_then(|v| from_value(v).ok())
                 .as_ref()
                 .and_then(token_to_id),
+            dummy_prefix,
             other_special: {
                 let mut other_special = Vec::from_iter(
                     tokenizer_config
@@ -533,39 +530,60 @@ impl ByteTokens {
         tokenizer: &HFTokenizer,
         bytes: &[u8],
         offset: usize,
+        prefix: Option<&str>,
         output: &mut Vec<(u32, Range<usize>)>,
-    ) {
-        if matches!(self, Self::ByteLevel(_)) && bytes.len() > 1 {
-            let mapped: String = bytes
-                .iter()
-                .map(|byte| BYTE_LEVEL_CHARS[*byte as usize])
-                .collect();
+    ) -> Result<(), anyhow::Error> {
+        let model = tokenizer.get_model();
+        let prefix = prefix.unwrap_or_default();
 
-            if let Ok(tokens) = tokenizer.get_model().tokenize(&mapped) {
+        match self {
+            Self::ByteLevel(_) => {
+                let mapped = String::from_iter(
+                    prefix
+                        .chars()
+                        .chain(bytes.iter().map(|&byte| BYTE_LEVEL_CHARS[byte as usize])),
+                );
+
                 let mut position = offset;
 
-                output.extend(tokens.into_iter().map(|token| {
-                    let len = mapped[token.offsets.0..token.offsets.1].chars().count();
-                    let range = position..position + len;
+                for token in model.tokenize(&mapped).map_err(anyhow::Error::from_boxed)? {
+                    let len = mapped
+                        [token.offsets.0.max(prefix.len())..token.offsets.1.max(prefix.len())]
+                        .chars()
+                        .count();
+
+                    let range = if len == 0 {
+                        offset..offset + 1
+                    } else {
+                        position..position + len
+                    };
                     position += len;
 
-                    (token.id, range)
-                }));
+                    output.push((token.id, range));
+                }
 
                 assert_eq!(position, offset + bytes.len());
+            }
+            Self::SentencePiece(ids) => {
+                if !prefix.is_empty() {
+                    output.extend(
+                        model
+                            .tokenize(prefix)
+                            .map_err(anyhow::Error::from_boxed)?
+                            .into_iter()
+                            .map(|token| (token.id, offset..offset + 1)),
+                    );
+                }
 
-                return;
+                output.extend(
+                    (offset..)
+                        .zip(bytes.iter().copied())
+                        .map(|(i, byte)| (ids[byte as usize], i..i + 1)),
+                );
             }
         }
 
-        let (Self::SentencePiece(ids) | Self::ByteLevel(ids)) = self;
-
-        output.extend(
-            bytes
-                .iter()
-                .enumerate()
-                .map(|(i, byte)| (ids[*byte as usize], offset + i..offset + i + 1)),
-        );
+        Ok(())
     }
 }
 

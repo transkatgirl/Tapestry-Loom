@@ -18,9 +18,9 @@ use crate::inference::{
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct TokenizerSettings {
-        send_bos: bool,
-        allow_fim: bool,
-        allow_mask: bool,
+    send_bos: bool,
+    allow_fim: bool,
+    allow_mask: bool,
 }
 
 impl Default for TokenizerSettings {
@@ -35,7 +35,14 @@ impl Default for TokenizerSettings {
 
 impl TokenizerSettings {
     pub fn ui(&mut self, ui: &mut Ui) {
-        // TODO
+        ui.checkbox(&mut self.send_bos, "Send BOS")
+            .on_hover_text("Controls whether or not BOS tokens are sent. Disable this if your inference backend adds a BOS token to requests.");
+
+        ui.checkbox(&mut self.allow_fim, "Allow FIM")
+            .on_hover_text("Enable or disable FIM. Some tokenizer.json files can cause FIM to be mistakenly enabled for models which don't support it.");
+
+        /*ui.checkbox(&mut self.allow_mask, "Allow token masking")
+        .on_hover_text("Enable or disable token masking. Some tokenizer.json files can cause token masking to be mistakenly enabled for models which don't support it.");*/ // TODO
     }
     pub async fn tokenize(
         &self,
@@ -137,7 +144,12 @@ impl TokenizerSettings {
             {
                 let suffix = tokenize(suffix, vec![], !fim.skip_suffix_leading_space)?;
 
-                tokenized.extend(fim.format(&prefix, &suffix));
+                tokenized.extend(fim.format(
+                    &send_bos.then_some(tokenizer.special_tokens.bos).flatten(),
+                    &tokenizer.special_tokens.eos,
+                    &prefix,
+                    &suffix,
+                ));
             } else {
                 if let Some(bos) = tokenizer.special_tokens.bos
                     && send_bos
@@ -172,9 +184,15 @@ impl Tokenizer {
             .map_err(Error::from_boxed)?
             .with_padding(None);
 
+        let continuation_tokenizer = continuation_tokenizer(&tokenizer)?;
+
         Ok(Self {
-            special_tokens: SpecialTokens::from_config(&tokenizer, tokenizer_config),
-            continuation_tokenizer: continuation_tokenizer(&tokenizer)?,
+            special_tokens: SpecialTokens::from_config(
+                &tokenizer,
+                &continuation_tokenizer,
+                tokenizer_config,
+            ),
+            continuation_tokenizer,
             tokenizer,
         })
     }
@@ -191,7 +209,7 @@ impl Tokenizer {
             let valid = chunk.valid();
 
             if !valid.is_empty() {
-                self.encode_invalid(bytes, invalid_start..position, &mut tokens)?;
+                self.encode_invalid(bytes, invalid_start..position, prepend, &mut tokens)?;
 
                 let encoding = if prepend && position == 0 {
                     &self.tokenizer
@@ -218,7 +236,7 @@ impl Tokenizer {
             position += chunk.invalid().len();
         }
 
-        self.encode_invalid(bytes, invalid_start..position, &mut tokens)?;
+        self.encode_invalid(bytes, invalid_start..position, prepend, &mut tokens)?;
 
         Ok(tokens)
     }
@@ -226,6 +244,7 @@ impl Tokenizer {
         &self,
         bytes: &[u8],
         range: Range<usize>,
+        prepend: bool,
         output: &mut Vec<(u32, Range<usize>)>,
     ) -> Result<(), anyhow::Error> {
         if range.is_empty() {
@@ -234,12 +253,16 @@ impl Tokenizer {
 
         let offset = range.start;
 
+        let prefix = self
+            .special_tokens
+            .dummy_prefix
+            .as_deref()
+            .filter(|_| prepend && offset == 0);
+
         self.special_tokens
             .byte
             .as_ref()
             .ok_or_else(|| anyhow!("The specified tokenizer cannot encode invalid UTF-8"))?
-            .encode(&self.tokenizer, &bytes[range], offset, output);
-
-        Ok(())
+            .encode(&self.tokenizer, &bytes[range], offset, prefix, output)
     }
 }
