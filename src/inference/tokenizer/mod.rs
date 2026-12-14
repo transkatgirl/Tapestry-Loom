@@ -16,26 +16,26 @@ use crate::inference::{
     tokenizer::format::{SpecialTokens, continuation_tokenizer},
 };
 
-#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
-pub enum TokenizerSettings {
-    #[default]
-    None,
-    Tokenizers {
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TokenizerSettings {
         send_bos: bool,
         allow_fim: bool,
         allow_mask: bool,
-    },
+}
+
+impl Default for TokenizerSettings {
+    fn default() -> Self {
+        Self {
+            send_bos: true,
+            allow_fim: true,
+            allow_mask: true,
+        }
+    }
 }
 
 impl TokenizerSettings {
     pub fn ui(&mut self, ui: &mut Ui) {
         // TODO
-    }
-    pub fn should_tokenize(&self) -> bool {
-        match self {
-            Self::None => false,
-            Self::Tokenizers { .. } => true,
-        }
     }
     pub async fn tokenize(
         &self,
@@ -45,30 +45,23 @@ impl TokenizerSettings {
         model: Ulid,
         cache: &InferenceCache,
     ) -> Result<Vec<u32>, anyhow::Error> {
-        let Self::Tokenizers {
-            send_bos,
-            allow_fim,
-            allow_mask,
-        } = self.clone()
-        else {
-            return Err(anyhow!("No tokenizer loaded"));
-        };
-
         if suffix.is_some() && masks.is_some() {
             return Err(anyhow!("FIM cannot be combined with token masking"));
         }
 
         let tokenizer = cache.tokenizer(model).await?;
 
-        if suffix.is_some() && (tokenizer.special_tokens.fim.is_none() || !allow_fim) {
+        if suffix.is_some() && (tokenizer.special_tokens.fim.is_none() || !self.allow_fim) {
             return Err(anyhow!("The specified tokenizer does not support FIM"));
         }
 
-        if masks.is_some() && (tokenizer.special_tokens.mask.is_none() || !allow_mask) {
+        if masks.is_some() && (tokenizer.special_tokens.mask.is_none() || !self.allow_mask) {
             return Err(anyhow!("The specified tokenizer does not support masking"));
         }
 
         let model = LongId::new(model.0).unwrap();
+
+        let send_bos = self.send_bos;
 
         task::spawn_blocking(move || {
             let tokenize = |segments: Vec<PromptSegment>,

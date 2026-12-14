@@ -349,7 +349,10 @@ impl OpenAICompletionsConfig {
 
         let (mut body, options) = build_body(&self.parameters, &request, &["logprobs"]);
 
-        if self.tokenizer.should_tokenize() {
+        // TODO
+        if
+        /*self.tokenizer.should_tokenize()*/
+        false {
             body.insert(
                 "prompt".to_string(),
                 Value::from(
