@@ -26,7 +26,7 @@ const END_OF_TURN: &[&str] = &[
     "<|eot|>",
     "<|eom_id|>",
     "<|im_end|>",
-    "<|end|>", // chat message support is a non-feature, so badly handling gpt-oss (o200k_harmony) and solar-open is fine
+    "<|end|>", // chat message support is a non-feature, so poor chat message handling for gpt-oss & solar-open is fine
     "<|return|>",
     "<|call|>",
     "<|flush|>",
@@ -398,11 +398,17 @@ impl KnownFIMFormat {
             }
         }
 
+        let added_tokens = tokenizer.get_added_vocabulary().get_added_tokens_decoder();
+
         stop.extend(
             self.stop
                 .iter()
-                .chain(FIM_AUX_STOP)
-                .filter_map(|token| tokenizer.token_to_id(token)),
+                .filter_map(|token| tokenizer.token_to_id(token))
+                .chain(FIM_AUX_STOP.iter().filter_map(|token| {
+                    tokenizer
+                        .token_to_id(token)
+                        .filter(|id| added_tokens.contains_key(id))
+                })),
         );
 
         stop.sort_unstable();
@@ -430,7 +436,7 @@ pub struct SpecialTokens {
     pub byte: Option<ByteTokens>,
     pub dummy_prefix: Option<String>,
     pub other_special: Vec<u32>,
-    pub other_stop: Vec<u32>,
+    pub stop: Vec<u32>,
 }
 
 impl SpecialTokens {
@@ -440,6 +446,9 @@ impl SpecialTokens {
         mut tokenizer_config: TokenizerConfig,
     ) -> Self {
         let token_to_id = |t: &TokenField| t.as_str().and_then(|t| tokenizer.token_to_id(t));
+
+        let added_tokens = tokenizer.get_added_vocabulary().get_added_tokens_decoder();
+
         let parse_extra = |v: Value| {
             if v.is_array() {
                 from_value::<Vec<TokenField>>(v).ok().map(|a| {
@@ -469,12 +478,33 @@ impl SpecialTokens {
                 .map(str::to_string)
         });
 
+        let eos = tokenizer_config.eos_token.as_ref().and_then(token_to_id);
+
+        let mut stop: Vec<u32> = eos
+            .into_iter()
+            .chain(
+                END_OF_TEXT
+                    .iter()
+                    .copied()
+                    .chain(END_OF_TURN.iter().copied())
+                    .filter_map(|token| tokenizer.token_to_id(token))
+                    .filter(|id| added_tokens.contains_key(id)),
+            )
+            .collect();
+
+        stop.sort_unstable();
+        stop.dedup();
+
         Self {
             bos: tokenizer_config.bos_token.as_ref().and_then(token_to_id),
-            eos: tokenizer_config.eos_token.as_ref().and_then(token_to_id),
+            eos,
             unk: tokenizer_config.unk_token.as_ref().and_then(token_to_id),
             pad: tokenizer_config.pad_token.as_ref().and_then(token_to_id),
-            fim: FIMFormat::from_config(tokenizer, &dummy_prefix),
+            fim: FIMFormat::from_config(tokenizer, &dummy_prefix).map(|mut fim| {
+                fim.stop.retain(|t| !stop.contains(t));
+
+                fim
+            }),
             byte: ByteTokens::from_tokenizer(tokenizer),
             cls: tokenizer_config
                 .extra
@@ -524,11 +554,10 @@ impl SpecialTokens {
                         )
                         .filter_map(|t| tokenizer.token_to_id(&t))
                         .chain(
-                            tokenizer
-                                .get_added_tokens_decoder()
+                            added_tokens
                                 .into_iter()
                                 .filter(|(_, v)| v.special)
-                                .map(|(k, _)| k),
+                                .map(|(k, _)| *k),
                         ),
                 );
 
@@ -537,14 +566,16 @@ impl SpecialTokens {
 
                 other_special
             },
-            other_stop: Vec::new(), // TODO
+            stop,
         }
     }
-    pub fn stop_tokens(&self) -> impl Iterator<Item = u32> {
-        self.eos
-            .into_iter()
-            .chain(self.fim.iter().flat_map(|f| f.stop.iter().copied()))
-            .chain(self.other_stop.iter().copied())
+    pub fn stop_tokens(&self, fim: bool) -> impl Iterator<Item = u32> {
+        self.stop.iter().copied().chain(
+            fim.then_some(self.fim.as_ref())
+                .flatten()
+                .into_iter()
+                .flat_map(|format| format.stop.iter().copied()),
+        )
     }
 }
 

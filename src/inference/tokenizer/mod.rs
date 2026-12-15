@@ -17,6 +17,7 @@ use crate::inference::{
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(default)]
 pub struct TokenizerSettings {
     send_bos: bool,
     allow_fim: bool,
