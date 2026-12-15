@@ -9,6 +9,7 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
+use ulid::Ulid;
 
 use crate::{
     common::ui::{config_list, config_map},
@@ -340,7 +341,7 @@ impl OpenAITokenizerSettings {
 }
 
 impl OpenAICompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui) {
+    pub fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
@@ -348,8 +349,11 @@ impl OpenAICompletionsConfig {
             .on_hover_text("Endpoint URL");
 
         ui.collapsing("Tokenization", |ui| {
-            self.attachments
-                .ui(ui, ["tokenizer.json", "tokenizer_config.json"].into_iter());
+            self.attachments.ui(
+                ui,
+                id,
+                ["tokenizer.json", "tokenizer_config.json"].into_iter(),
+            );
 
             if self.attachments.contains("tokenizer.json")
                 && self.attachments.contains("tokenizer_config.json")
@@ -448,7 +452,7 @@ fn default_message_role() -> String {
 }
 
 impl OpenAIChatCompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui) {
+    pub fn ui(&mut self, ui: &mut Ui, _id: &Ulid) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)

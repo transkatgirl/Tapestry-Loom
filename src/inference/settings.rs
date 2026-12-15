@@ -203,7 +203,7 @@ impl InferenceModel {
 
         let old = self.endpoint.clone();
 
-        self.endpoint.ui(ui);
+        self.endpoint.ui(ui, id);
 
         if self.endpoint != old {
             trace!("Updating identifier for {}", id);
@@ -287,10 +287,10 @@ impl EndpointConfig {
             Self::OpenAIChatCompletions(_) => "OpenAI-style ChatCompletions",
         }
     }
-    fn ui(&mut self, ui: &mut Ui) {
+    fn ui(&mut self, ui: &mut Ui, model: &Ulid) {
         match self {
-            Self::OpenAICompletions(endpoint) => endpoint.ui(ui),
-            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(ui),
+            Self::OpenAICompletions(endpoint) => endpoint.ui(ui, model),
+            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(ui, model),
         }
     }
     fn label(&self) -> &str {
