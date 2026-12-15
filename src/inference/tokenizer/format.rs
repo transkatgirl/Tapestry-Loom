@@ -8,24 +8,53 @@ use tokenizers::{
     Tokenizer as HFTokenizer, decoders::metaspace::PrependScheme, normalizers::Sequence,
 };
 
-#[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
-enum LookupPiece {
-    Bos,
-    Eos,
-    Token(&'static str),
-    Prefix,
-    Suffix,
-}
+// based on llama.cpp src/llama-vocab.cpp
+const END_OF_TEXT: &[&str] = &[
+    "<|endoftext|>",
+    "<|end_of_text|>",
+    "<｜end▁of▁sentence｜>",
+    "<EOT>",
+    "_<EOT>",
+    "▁<EOT>",
+    "[EOS]",
+    "<eos>",
+];
 
-#[derive(Debug, Clone, Copy)]
-struct KnownFIMFormat {
-    template: &'static [LookupPiece],
-    stop: &'static [&'static str],
-    skip_suffix_leading_space: bool,
+// based on llama.cpp src/llama-vocab.cpp
+const END_OF_TURN: &[&str] = &[
+    "<|eot_id|>",
+    "<|eot|>",
+    "<|eom_id|>",
+    "<|im_end|>",
+    "<|end|>", // chat message support is a non-feature, so badly handling gpt-oss (o200k_harmony) and solar-open is fine
+    "<|return|>",
+    "<|call|>",
+    "<|flush|>",
+    "<|calls|>",
+    "<end_of_turn>",
+    "<end_of_utterance>",
+    "[EOT]",
+    "<turn|>",
+    "<|tool_response>",
+    "<|ifm|im_end|>",
+    "[e~[",
+];
 
-    markers: &'static [&'static str],
-}
+// based on llama.cpp src/llama-vocab.cpp
+const FIM_AUX_STOP: &[&str] = &[
+    "<|fim_pad|>",
+    "<fim-pad>",
+    "<fim_pad>",
+    "<PAD>",
+    "[PAD]",
+    "<|fim_repo|>",
+    "<|repo_name|>",
+    "<fim-repo>",
+    "<REPO>",
+    "<reponame>",
+    "<|file_sep|>",
+    "<|plamo:file_separator|>",
+];
 
 const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
     // Mellum
@@ -284,6 +313,25 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
     },
 ];
 
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
+enum LookupPiece {
+    Bos,
+    Eos,
+    Token(&'static str),
+    Prefix,
+    Suffix,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct KnownFIMFormat {
+    template: &'static [LookupPiece],
+    stop: &'static [&'static str],
+    skip_suffix_leading_space: bool,
+
+    markers: &'static [&'static str],
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FIMPiece {
     Bos,
@@ -325,22 +373,6 @@ impl FIMFormat {
             .copied()
     }
 }
-
-// copied from llama.cpp's src/llama-vocab.cpp
-const FIM_AUX_STOP: &[&str] = &[
-    "<|fim_pad|>",
-    "<fim-pad>",
-    "<fim_pad>",
-    "<PAD>",
-    "[PAD]",
-    "<|fim_repo|>",
-    "<|repo_name|>",
-    "<fim-repo>",
-    "<REPO>",
-    "<reponame>",
-    "<|file_sep|>",
-    "<|plamo:file_separator|>",
-];
 
 impl KnownFIMFormat {
     fn resolve(&self, tokenizer: &HFTokenizer, dummy_prefix: &Option<String>) -> Option<FIMFormat> {
