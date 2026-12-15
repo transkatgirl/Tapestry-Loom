@@ -41,7 +41,7 @@ impl InterfaceSettings {
     }
 }
 
-impl Edit<SettingsShared> for InterfaceSettings {
+impl Edit<SettingsShared<'_>> for InterfaceSettings {
     fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         ComboBox::from_label("Theme")
             .selected_text(match self.theme {

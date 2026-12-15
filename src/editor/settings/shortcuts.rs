@@ -433,7 +433,7 @@ impl ShortcutSettings {
     }
 }
 
-impl Edit<SettingsShared> for ShortcutSettings {
+impl Edit<SettingsShared<'_>> for ShortcutSettings {
     fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         shortcut_ui(
             ui,

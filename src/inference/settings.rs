@@ -38,7 +38,7 @@ pub struct InferenceEngineSettings {
     template: EndpointTemplate,
 }
 
-impl Edit<SettingsShared> for InferenceEngineSettings {
+impl Edit<SettingsShared<'_>> for InferenceEngineSettings {
     fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         self.client.ui(ui);
 

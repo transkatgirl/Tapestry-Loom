@@ -38,7 +38,7 @@ impl ShortcutSettings {
     }
 }
 
-impl Edit<SettingsShared> for ShortcutSettings {
+impl Edit<SettingsShared<'_>> for ShortcutSettings {
     fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         ui.label("Press escape to clear a keybind.");
         self.editor.ui(shared, ui);
@@ -72,7 +72,7 @@ impl GlobalShortcutSettings {
     }
 }
 
-impl Edit<SettingsShared> for GlobalShortcutSettings {
+impl Edit<SettingsShared<'_>> for GlobalShortcutSettings {
     fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         shortcut_ui(ui, &mut self.save, "keybind-save_all", "Save immediately");
     }

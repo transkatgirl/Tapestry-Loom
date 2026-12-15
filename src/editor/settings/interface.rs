@@ -82,6 +82,6 @@ pub enum TokenColors {
     Entropy,
 }
 
-impl Edit<SettingsShared> for InterfaceSettings {
+impl Edit<SettingsShared<'_>> for InterfaceSettings {
     fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {}
 }

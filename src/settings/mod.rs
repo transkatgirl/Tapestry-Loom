@@ -1,8 +1,9 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use eframe::egui::{Context, Frame, ScrollArea, Ui, WidgetText};
 #[cfg(feature = "donation-link")]
 use eframe::egui::{Layout, OpenUrl, Sides};
+use egui_notify::Toasts;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
@@ -65,8 +66,9 @@ impl View<AppShared> for SettingsView {
                     .show(ui, |ui| {
                         shared.settings.ui(
                             &mut SettingsShared {
-                                runtime: shared.runtime.clone(),
-                                storage_dir: shared.storage_dir.clone(),
+                                runtime: &shared.runtime,
+                                storage_dir: &shared.storage_dir,
+                                toasts: &mut shared.toasts,
                             },
                             ui,
                         );
@@ -78,9 +80,10 @@ impl View<AppShared> for SettingsView {
     }
 }
 
-pub struct SettingsShared {
-    pub runtime: Arc<Runtime>,
-    pub storage_dir: PathBuf,
+pub struct SettingsShared<'a> {
+    pub runtime: &'a Runtime,
+    pub storage_dir: &'a PathBuf,
+    pub toasts: &'a mut Toasts,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -100,7 +103,7 @@ impl Settings {
     }
 }
 
-impl Edit<SettingsShared> for Settings {
+impl Edit<SettingsShared<'_>> for Settings {
     fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         #[cfg(feature = "donation-link")]
         Sides::new().show(

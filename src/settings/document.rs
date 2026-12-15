@@ -20,7 +20,7 @@ impl Default for DocumentSettings {
     }
 }
 
-impl Edit<SettingsShared> for DocumentSettings {
+impl Edit<SettingsShared<'_>> for DocumentSettings {
     fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         let location_hover_text = "Changes the root path used for working with disk-backed documents.\n\nFile paths are abbreviated to be relative to the root location whenever possible.";
 
