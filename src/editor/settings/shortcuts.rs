@@ -2,9 +2,12 @@ use eframe::egui::{Context, Key, KeyboardShortcut, Modifiers, TextStyle, Ui};
 use flagset::{FlagSet, flags};
 use serde::{Deserialize, Serialize};
 
-use crate::common::{
-    ui::{shortcut_ui, update_shortcut_flag, update_shortcut_flag_held},
-    view::Edit,
+use crate::{
+    common::{
+        ui::{shortcut_ui, update_shortcut_flag, update_shortcut_flag_held},
+        view::Edit,
+    },
+    settings::SettingsShared,
 };
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -430,8 +433,8 @@ impl ShortcutSettings {
     }
 }
 
-impl Edit for ShortcutSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for ShortcutSettings {
+    fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         shortcut_ui(
             ui,
             &mut self.generate_at_cursor,

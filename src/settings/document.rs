@@ -3,7 +3,7 @@ use std::{path::PathBuf, time::Duration};
 use eframe::egui::{Slider, SliderClamping, Ui};
 use serde::{Deserialize, Serialize};
 
-use crate::{APP_NAME, common::view::Edit};
+use crate::{APP_NAME, common::view::Edit, settings::SettingsShared};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct DocumentSettings {
@@ -20,8 +20,8 @@ impl Default for DocumentSettings {
     }
 }
 
-impl Edit for DocumentSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for DocumentSettings {
+    fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         let location_hover_text = "Changes the root path used for working with disk-backed documents.\n\nFile paths are abbreviated to be relative to the root location whenever possible.";
 
         let location_label = ui

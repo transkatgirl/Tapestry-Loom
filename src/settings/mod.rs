@@ -1,9 +1,10 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
 
 use eframe::egui::{Context, Frame, ScrollArea, Ui, WidgetText};
 #[cfg(feature = "donation-link")]
 use eframe::egui::{Layout, OpenUrl, Sides};
 use serde::{Deserialize, Serialize};
+use tokio::runtime::Runtime;
 
 use crate::{
     AppShared,
@@ -62,16 +63,24 @@ impl View<AppShared> for SettingsView {
                 Frame::new()
                     .outer_margin(ui.style().spacing.menu_margin)
                     .show(ui, |ui| {
-                        shared.settings.ui(ui);
-
-                        #[cfg(debug_assertions)]
-                        ui.weak(format!("storage_dir = {:?}", shared.storage_dir));
+                        shared.settings.ui(
+                            &mut SettingsShared {
+                                runtime: shared.runtime.clone(),
+                                storage_dir: shared.storage_dir.clone(),
+                            },
+                            ui,
+                        );
                     })
             });
 
         self.visible = true;
         ShortcutSettings::clear(&mut shared.shortcuts);
     }
+}
+
+pub struct SettingsShared {
+    pub runtime: Arc<Runtime>,
+    pub storage_dir: PathBuf,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -91,8 +100,8 @@ impl Settings {
     }
 }
 
-impl Edit for Settings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for Settings {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         #[cfg(feature = "donation-link")]
         Sides::new().show(
             ui,
@@ -117,22 +126,25 @@ impl Edit for Settings {
         #[cfg(not(feature = "donation-link"))]
         {
             ui.heading("Interface");
-            self.interface.ui(ui);
+            self.interface.ui(shared, ui);
         }
 
         ui.separator();
         ui.heading("Inference");
-        self.inference.borrow_mut().ui(ui);
+        self.inference.borrow_mut().ui(shared, ui);
         ui.separator();
         ui.heading("Document");
-        self.documents.ui(ui);
+        self.documents.ui(shared, ui);
         ui.separator();
         ui.heading("Shortcuts");
-        self.shortcuts.ui(ui);
+        self.shortcuts.ui(shared, ui);
         ui.separator();
         ui.hyperlink_to(
             format!("Tapestry Loom v{} by transkatgirl", env!("BUILD_VERSION")),
             env!("CARGO_PKG_HOMEPAGE"),
         );
+
+        #[cfg(debug_assertions)]
+        ui.weak(format!("storage_dir = {:?}", shared.storage_dir));
     }
 }

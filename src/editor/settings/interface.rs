@@ -2,7 +2,7 @@ use eframe::egui::Ui;
 use flagset::FlagSet;
 use serde::{Deserialize, Serialize};
 
-use crate::{common::view::Edit, editor::settings::shortcuts::Shortcuts};
+use crate::{common::view::Edit, editor::settings::shortcuts::Shortcuts, settings::SettingsShared};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct InterfaceSettings {
@@ -82,6 +82,6 @@ pub enum TokenColors {
     Entropy,
 }
 
-impl Edit for InterfaceSettings {
-    fn ui(&mut self, ui: &mut Ui) {}
+impl Edit<SettingsShared> for InterfaceSettings {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {}
 }

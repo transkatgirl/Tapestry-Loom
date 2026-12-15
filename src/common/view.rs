@@ -303,6 +303,6 @@ pub trait View<T> {
     }
 }
 
-pub trait Edit {
-    fn ui(&mut self, ui: &mut Ui);
+pub trait Edit<T> {
+    fn ui(&mut self, shared: &mut T, ui: &mut Ui);
 }

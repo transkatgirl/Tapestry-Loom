@@ -10,6 +10,7 @@ use crate::{
     editor::settings::shortcuts::{
         ShortcutSettings as EditorShortcutSettings, Shortcuts as EditorShortcuts,
     },
+    settings::SettingsShared,
 };
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -37,12 +38,12 @@ impl ShortcutSettings {
     }
 }
 
-impl Edit for ShortcutSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for ShortcutSettings {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         ui.label("Press escape to clear a keybind.");
-        self.editor.ui(ui);
+        self.editor.ui(shared, ui);
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.5);
-        self.global.ui(ui);
+        self.global.ui(shared, ui);
     }
 }
 
@@ -71,8 +72,8 @@ impl GlobalShortcutSettings {
     }
 }
 
-impl Edit for GlobalShortcutSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for GlobalShortcutSettings {
+    fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         shortcut_ui(ui, &mut self.save, "keybind-save_all", "Save immediately");
     }
 }

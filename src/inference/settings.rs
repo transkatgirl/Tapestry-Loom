@@ -16,9 +16,12 @@ use super::{
     parameters::InferenceParameters,
     shared::{EndpointRequest, EndpointResponse, InferenceCache},
 };
-use crate::common::{
-    ui::{colored_text, label_editor, list_item_buttons},
-    view::Edit,
+use crate::{
+    common::{
+        ui::{colored_text, label_editor, list_item_buttons},
+        view::Edit,
+    },
+    settings::SettingsShared,
 };
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -35,8 +38,8 @@ pub struct InferenceEngineSettings {
     template: EndpointTemplate,
 }
 
-impl Edit for InferenceEngineSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for InferenceEngineSettings {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         self.client.ui(ui);
 
         ui.group(|ui| {

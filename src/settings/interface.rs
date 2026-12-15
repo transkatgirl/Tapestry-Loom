@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     common::view::Edit, editor::settings::interface::InterfaceSettings as EditorInterfaceSettings,
+    settings::SettingsShared,
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -40,8 +41,8 @@ impl InterfaceSettings {
     }
 }
 
-impl Edit for InterfaceSettings {
-    fn ui(&mut self, ui: &mut Ui) {
+impl Edit<SettingsShared> for InterfaceSettings {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         ComboBox::from_label("Theme")
             .selected_text(match self.theme {
                 ThemePreference::System => "Auto",
@@ -74,6 +75,6 @@ impl Edit for InterfaceSettings {
         }
 
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.75);
-        self.editor.ui(ui);
+        self.editor.ui(shared, ui);
     }
 }
