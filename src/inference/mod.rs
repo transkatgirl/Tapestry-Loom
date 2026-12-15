@@ -26,6 +26,7 @@ use tapestry_weave::{
 use tokio::{runtime::Runtime, task};
 use ulid::Ulid;
 
+mod attachments;
 mod openai;
 mod parameters;
 mod seriate;

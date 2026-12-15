@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::{
     common::ui::{config_list, config_map},
     inference::{
+        attachments::ModelAttachments,
         openai::parser::{CompletionOptions, parse_completion_response, parse_embedding_response},
         shared::{
             EndpointRequest, EndpointResponse, InferenceCache, error_for_status, segment_text,
@@ -172,6 +173,7 @@ impl OpenAICompletionsTemplate {
             ),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
+            attachments: ModelAttachments::default(),
             tokenizer: OpenAITokenizerSettings::default(),
         })
     }
@@ -316,6 +318,9 @@ pub struct OpenAICompletionsConfig {
     headers: Vec<(String, String)>,
 
     #[serde(default)]
+    attachments: ModelAttachments,
+
+    #[serde(default)]
     tokenizer: OpenAITokenizerSettings,
 }
 
@@ -342,7 +347,16 @@ impl OpenAICompletionsConfig {
             .ui(ui)
             .on_hover_text("Endpoint URL");
 
-        self.tokenizer.ui(ui);
+        ui.collapsing("Tokenization", |ui| {
+            self.attachments
+                .ui(ui, ["tokenizer.json", "tokenizer_config.json"].into_iter());
+
+            if self.attachments.contains("tokenizer.json")
+                && self.attachments.contains("tokenizer_config.json")
+            {
+                self.tokenizer.ui(ui);
+            }
+        });
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);
 
@@ -364,10 +378,9 @@ impl OpenAICompletionsConfig {
 
         let (mut body, options) = build_body(&self.parameters, &request, &["logprobs"]);
 
-        // TODO
-        if
-        /*self.tokenizer.should_tokenize()*/
-        false {
+        if self.attachments.contains("tokenizer.json")
+            && self.attachments.contains("tokenizer_config.json")
+        {
             let tokenized = self
                 .tokenizer
                 .inner
