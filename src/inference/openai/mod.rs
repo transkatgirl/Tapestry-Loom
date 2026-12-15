@@ -172,7 +172,7 @@ impl OpenAICompletionsTemplate {
             ),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
-            tokenizer: TokenizerSettings::default(),
+            tokenizer: OpenAITokenizerSettings::default(),
         })
     }
 }
@@ -316,7 +316,22 @@ pub struct OpenAICompletionsConfig {
     headers: Vec<(String, String)>,
 
     #[serde(default)]
-    tokenizer: TokenizerSettings,
+    tokenizer: OpenAITokenizerSettings,
+}
+
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
+pub struct OpenAITokenizerSettings {
+    inner: TokenizerSettings,
+    send_stop: bool,
+}
+
+impl OpenAITokenizerSettings {
+    fn ui(&mut self, ui: &mut Ui) {
+        self.inner.ui(ui);
+
+        ui.checkbox(&mut self.send_stop, "Send stop token IDs")
+            .on_hover_text("Controls whether or not the tokenizer's detected stop tokens are included in the request. This requires an inference backend which supports the non-standard stop_token_ids parameter.");
+    }
 }
 
 impl OpenAICompletionsConfig {
@@ -353,20 +368,29 @@ impl OpenAICompletionsConfig {
         if
         /*self.tokenizer.should_tokenize()*/
         false {
-            body.insert(
-                "prompt".to_string(),
-                Value::from(
-                    self.tokenizer
-                        .tokenize(
-                            request.prefix,
-                            request.suffix,
-                            request.masks,
-                            request.model_identifier,
-                            cache,
-                        )
-                        .await?,
-                ),
-            );
+            let tokenized = self
+                .tokenizer
+                .inner
+                .tokenize(
+                    request.prefix,
+                    request.suffix,
+                    request.masks,
+                    request.model_identifier,
+                    cache,
+                )
+                .await?;
+
+            body.insert("prompt".to_string(), Value::from(tokenized.tokenized));
+
+            if self.tokenizer.send_stop
+                && !tokenized.stop_tokens.is_empty()
+                && !body.contains_key("stop_token_ids")
+            {
+                body.insert(
+                    "stop_token_ids".to_string(),
+                    Value::from(tokenized.stop_tokens),
+                );
+            }
         } else {
             body.insert(
                 "prompt".to_string(),

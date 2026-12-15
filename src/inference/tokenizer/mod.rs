@@ -19,9 +19,9 @@ use crate::inference::{
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(default)]
 pub struct TokenizerSettings {
-    send_bos: bool,
-    allow_fim: bool,
-    allow_mask: bool,
+    pub send_bos: bool,
+    pub allow_fim: bool,
+    pub allow_mask: bool,
 }
 
 impl Default for TokenizerSettings {
@@ -36,14 +36,14 @@ impl Default for TokenizerSettings {
 
 impl TokenizerSettings {
     pub fn ui(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.send_bos, "Send BOS")
-            .on_hover_text("Controls whether or not BOS tokens are sent. Disable this if your inference backend adds a BOS token to requests.");
+        ui.checkbox(&mut self.send_bos, "Apply BOS")
+            .on_hover_text("Controls whether or not BOS tokens are applied. Disable this if your inference backend always adds a BOS token to requests.");
 
         ui.checkbox(&mut self.allow_fim, "Allow FIM")
-            .on_hover_text("Enable or disable FIM. Some tokenizer.json files can cause FIM to be mistakenly enabled for models which don't support it.");
+            .on_hover_text("Enable or disable FIM. Some tokenizer configurations can cause FIM to be mistakenly enabled for models which don't support it.");
 
         /*ui.checkbox(&mut self.allow_mask, "Allow token masking")
-        .on_hover_text("Enable or disable token masking. Some tokenizer.json files can cause token masking to be mistakenly enabled for models which don't support it.");*/ // TODO
+        .on_hover_text("Enable or disable token masking. Some tokenizer configurations can cause token masking to be mistakenly enabled for models which don't support it.");*/ // TODO
     }
     pub async fn tokenize(
         &self,
@@ -52,7 +52,7 @@ impl TokenizerSettings {
         masks: Option<Vec<Range<usize>>>,
         model: Ulid,
         cache: &InferenceCache,
-    ) -> Result<Vec<u32>, anyhow::Error> {
+    ) -> Result<TokenizerOutput, anyhow::Error> {
         if suffix.is_some() && masks.is_some() {
             return Err(anyhow!("FIM cannot be combined with token masking"));
         }
@@ -137,6 +137,10 @@ impl TokenizerSettings {
             };
 
             let mut tokenized = Vec::new();
+            let stop_tokens = tokenizer
+                .special_tokens
+                .stop_tokens(suffix.is_some())
+                .collect();
 
             let prefix = tokenize(prefix, masks.unwrap_or_default(), true)?;
 
@@ -161,10 +165,18 @@ impl TokenizerSettings {
                 tokenized.extend(prefix);
             }
 
-            Ok(tokenized)
+            Ok(TokenizerOutput {
+                tokenized,
+                stop_tokens,
+            })
         })
         .await?
     }
+}
+
+pub struct TokenizerOutput {
+    pub tokenized: Vec<u32>,
+    pub stop_tokens: Vec<u32>,
 }
 
 pub struct Tokenizer {
