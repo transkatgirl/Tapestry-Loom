@@ -41,7 +41,7 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
         skip_suffix_leading_space: false,
         markers: &["<filename>", "<assistant>", "<think>"],
     },
-    // StarCoder, StarCoder2, CodeQwen1.5, Granite Code, Stable Code, Refact
+    // StarCoder, StarCoder2, DeciCoder, Refact, CodeShell, Stable Code, Granite Code, NT-Java, CodeQwen1.5, Granite 3.3
     KnownFIMFormat {
         template: &[
             LookupPiece::Token("<fim_prefix>"),
@@ -50,7 +50,12 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
             LookupPiece::Suffix,
             LookupPiece::Token("<fim_middle>"),
         ],
-        stop: &["<|endoftext|>", "<file_sep>"],
+        stop: &[
+            "<|endoftext|>",
+            "<file_sep>",
+            "<repo_name>",
+            "<|end_of_text|>",
+        ],
         skip_suffix_leading_space: false,
         markers: &[],
     },
@@ -81,7 +86,21 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
         skip_suffix_leading_space: false,
         markers: &["<|file_separator|>"],
     },
-    // Qwen2.5-Coder
+    // CrystalCoder
+    KnownFIMFormat {
+        template: &[
+            LookupPiece::Bos,
+            LookupPiece::Token("<|fim_prefix|>"),
+            LookupPiece::Prefix,
+            LookupPiece::Token("<|fim_suffix|>"),
+            LookupPiece::Suffix,
+            LookupPiece::Token("<|fim_middle|>"),
+        ],
+        stop: &["</s>", "<|reponame|>"],
+        skip_suffix_leading_space: false,
+        markers: &["</s>"],
+    },
+    // Qwen2.5-Coder, Granite 4.0
     KnownFIMFormat {
         template: &[
             LookupPiece::Token("<|fim_prefix|>"),
@@ -96,6 +115,8 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
             "<|file_sep|>",
             "<|endoftext|>",
             "<|im_end|>",
+            "<|reponame|>",
+            "<|end_of_text|>",
         ],
         skip_suffix_leading_space: false,
         markers: &[],
@@ -111,6 +132,19 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
             LookupPiece::Token("<｜fim▁end｜>"),
         ],
         stop: &["<｜end▁of▁sentence｜>"],
+        skip_suffix_leading_space: false,
+        markers: &[],
+    },
+    // Ling-Coder-Lite (undocumented; PSM order inferred)
+    KnownFIMFormat {
+        template: &[
+            LookupPiece::Token("<|fim_begin|>"),
+            LookupPiece::Prefix,
+            LookupPiece::Token("<|fim_hole|>"),
+            LookupPiece::Suffix,
+            LookupPiece::Token("<|fim_end|>"),
+        ],
+        stop: &[],
         skip_suffix_leading_space: false,
         markers: &[],
     },
