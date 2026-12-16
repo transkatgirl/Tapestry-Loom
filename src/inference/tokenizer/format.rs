@@ -4,8 +4,9 @@ use hf_chat_template::{TokenField, TokenizerConfig};
 use serde_json::{Value, from_value};
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 use tokenizers::{
-    DecoderWrapper, Model, ModelWrapper, NormalizerWrapper, PreTokenizerWrapper,
-    Tokenizer as HFTokenizer, decoders::metaspace::PrependScheme, normalizers::Sequence,
+    DecoderWrapper, Model, ModelWrapper, NormalizerWrapper, PostProcessorWrapper,
+    PreTokenizerWrapper, Tokenizer as HFTokenizer, decoders::metaspace::PrependScheme,
+    normalizers::Sequence,
 };
 
 // based on llama.cpp src/llama-vocab.cpp
@@ -38,6 +39,14 @@ const END_OF_TURN: &[&str] = &[
     "<|tool_response>",
     "<|ifm|im_end|>",
     "[e~[",
+];
+
+// transformers v4 tokenizer classes which default to add_bos_token = true
+const ADD_BOS_TOKENIZER_CLASSES: &[&str] = &[
+    "LlamaTokenizer",
+    "CodeLlamaTokenizer",
+    "GemmaTokenizer",
+    "CohereTokenizer",
 ];
 
 // based on llama.cpp src/llama-vocab.cpp
@@ -478,6 +487,7 @@ impl SpecialTokens {
                 .map(str::to_string)
         });
 
+        let bos = tokenizer_config.bos_token.as_ref().and_then(token_to_id);
         let eos = tokenizer_config.eos_token.as_ref().and_then(token_to_id);
 
         let mut stop: Vec<u32> = eos
@@ -496,7 +506,25 @@ impl SpecialTokens {
         stop.dedup();
 
         Self {
-            bos: tokenizer_config.bos_token.as_ref().and_then(token_to_id),
+            bos: bos.filter(|bos| {
+                tokenizer_config
+                    .extra
+                    .remove("add_bos_token")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or_else(|| {
+                        tokenizer_config
+                            .extra
+                            .get("tokenizer_class")
+                            .and_then(Value::as_str)
+                            .is_some_and(|class| {
+                                ADD_BOS_TOKENIZER_CLASSES
+                                    .contains(&class.strip_suffix("Fast").unwrap_or(class))
+                            })
+                            || tokenizer
+                                .encode("x", true)
+                                .is_ok_and(|encoding| encoding.get_ids().first() == Some(bos))
+                    })
+            }),
             eos,
             unk: tokenizer_config.unk_token.as_ref().and_then(token_to_id),
             pad: tokenizer_config.pad_token.as_ref().and_then(token_to_id),
@@ -742,6 +770,35 @@ fn pre_tokenizer_is_byte_level(pre_tokenizer: &PreTokenizerWrapper) -> bool {
         PreTokenizerWrapper::Sequence(sequence) => {
             sequence.as_ref().iter().any(pre_tokenizer_is_byte_level)
         }
+        _ => false,
+    }
+}
+
+pub fn configure_tokenizer(tokenizer: &mut HFTokenizer) -> Result<(), anyhow::Error> {
+    tokenizer
+        .with_truncation(None)
+        .map_err(anyhow::Error::from_boxed)?
+        .with_padding(None);
+
+    if let Some(mut post_processor) = tokenizer.get_post_processor().cloned()
+        && disable_trim_offsets(&mut post_processor)
+    {
+        tokenizer.with_post_processor(Some(post_processor));
+    }
+
+    Ok(())
+}
+
+fn disable_trim_offsets(post_processor: &mut PostProcessorWrapper) -> bool {
+    match post_processor {
+        PostProcessorWrapper::ByteLevel(byte_level) => mem::take(&mut byte_level.trim_offsets),
+        PostProcessorWrapper::Roberta(roberta) => mem::take(&mut roberta.trim_offsets),
+        PostProcessorWrapper::Sequence(sequence) => sequence
+            .as_mut()
+            .iter_mut()
+            .fold(false, |changed, post_processor| {
+                disable_trim_offsets(post_processor) | changed
+            }),
         _ => false,
     }
 }

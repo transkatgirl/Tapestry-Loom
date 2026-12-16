@@ -13,7 +13,7 @@ pub mod format;
 use crate::inference::{
     PromptSegment,
     shared::InferenceCache,
-    tokenizer::format::{SpecialTokens, continuation_tokenizer},
+    tokenizer::format::{SpecialTokens, configure_tokenizer, continuation_tokenizer},
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -192,10 +192,7 @@ impl Tokenizer {
         let tokenizer_config =
             serde_json::from_slice(&fs::read(root.join("tokenizer_config.json"))?)?;
 
-        tokenizer
-            .with_truncation(None)
-            .map_err(Error::from_boxed)?
-            .with_padding(None);
+        configure_tokenizer(&mut tokenizer)?;
 
         let continuation_tokenizer = continuation_tokenizer(&tokenizer)?;
 
