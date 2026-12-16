@@ -225,14 +225,7 @@ impl InferenceModel {
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.75);
         ui.label(["Endpoint Mode: ", self.endpoint.name()].concat());
 
-        let old = self.endpoint.clone();
-
         self.endpoint.ui(shared, ui, id);
-
-        if self.endpoint != old {
-            trace!("Updating identifier for {}", id);
-            self.identifier = Ulid::generate();
-        }
     }
 }
 
