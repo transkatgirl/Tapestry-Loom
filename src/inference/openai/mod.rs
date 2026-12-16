@@ -386,6 +386,9 @@ impl OpenAICompletionsConfig {
     pub fn default_parameters(&self) -> Vec<(String, String)> {
         default_parameters(&self.endpoint, &[("logprobs", "20")])
     }
+    pub fn release_attachments(&mut self) {
+        self.attachments = ModelAttachments::default();
+    }
     pub async fn perform_request(
         &self,
         client: &Client,
@@ -501,6 +504,7 @@ impl OpenAIChatCompletionsConfig {
             &[("logprobs", "true"), ("top_logprobs", "20")],
         )
     }
+    pub fn release_attachments(&mut self) {}
     pub async fn perform_request(
         &self,
         client: &Client,

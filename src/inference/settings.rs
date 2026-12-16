@@ -166,7 +166,7 @@ impl ClientConfig {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct InferenceModel {
     label: String,
     color: Option<Color32>,
@@ -174,6 +174,27 @@ pub struct InferenceModel {
 
     #[serde(default = "Ulid::generate")]
     pub identifier: Ulid,
+}
+
+impl Clone for InferenceModel {
+    fn clone(&self) -> Self {
+        let mut endpoint = self.endpoint.clone();
+        endpoint.release_attachments();
+
+        Self {
+            label: self.label.clone(),
+            color: self.color,
+            endpoint,
+            identifier: Ulid::generate(),
+        }
+    }
+    fn clone_from(&mut self, source: &Self) {
+        self.label.clone_from(&source.label);
+        self.color.clone_from(&source.color);
+        self.endpoint.clone_from(&source.endpoint);
+        self.endpoint.release_attachments();
+        self.identifier = Ulid::generate();
+    }
 }
 
 impl InferenceModel {
@@ -306,6 +327,12 @@ impl EndpointConfig {
         match self {
             Self::OpenAICompletions(endpoint) => endpoint.default_parameters(),
             Self::OpenAIChatCompletions(endpoint) => endpoint.default_parameters(),
+        }
+    }
+    fn release_attachments(&mut self) {
+        match self {
+            Self::OpenAICompletions(endpoint) => endpoint.release_attachments(),
+            Self::OpenAIChatCompletions(endpoint) => endpoint.release_attachments(),
         }
     }
     pub async fn perform_request(
