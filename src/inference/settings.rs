@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use anyhow::anyhow;
 use eframe::egui::{Color32, ComboBox, RichText, Slider, TextStyle, Ui, WidgetText};
-use log::trace;
 use reqwest::{Client, ClientBuilder};
 use serde::{Deserialize, Serialize};
 use tapestry_weave::{LongId, MetadataMap, Model, universal_weave::indexmap::IndexMap};

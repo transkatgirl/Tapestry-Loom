@@ -40,6 +40,7 @@ pub use settings::InferenceEngineSettings;
 use crate::{
     common::task::AbortOnDropHandle,
     inference::{
+        attachments::cleanup_attachments,
         settings::{ClientConfig, EmbeddingEndpointConfig},
         shared::{EndpointRequest, EndpointResponse, InferenceCache},
     },
@@ -253,15 +254,34 @@ impl InferenceEngine {
         settings: Rc<RefCell<InferenceEngineSettings>>,
         toasts: Arc<Mutex<Vec<Toast>>>,
     ) -> Result<Self, anyhow::Error> {
-        let (client, client_config, embedding_config) = {
+        let (client, client_config, models, embedding_config) = {
             let settings = settings.borrow();
 
             (
                 settings.client.build()?,
                 settings.client.clone(),
+                settings.models.keys().copied().collect::<HashSet<_>>(),
                 settings.embedding_model.clone(),
             )
         };
+
+        {
+            let storage_dir = storage_dir.clone();
+            let toasts = toasts.clone();
+
+            runtime.spawn_blocking(move || {
+                debug!("Started scanning attachments");
+
+                if let Err(error) = cleanup_attachments(storage_dir, |id| models.contains(&id)) {
+                    toasts
+                        .lock()
+                        .push(Toast::warning("Attachment scanning failed"));
+                    warn!("Attachment scanning failed: {:?}", error);
+                }
+
+                debug!("Attachment scanning completed");
+            });
+        }
 
         Ok(Self {
             runtime,

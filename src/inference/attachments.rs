@@ -7,7 +7,7 @@ use std::{
 
 use eframe::egui::{Spinner, Ui};
 use egui_notify::Toast;
-use log::{error, warn};
+use log::{debug, error, warn};
 use parking_lot::Mutex;
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
@@ -227,6 +227,31 @@ impl AttachmentOption<'_> {
 
         dialog
     }
+}
+
+pub fn cleanup_attachments(
+    mut storage_dir: PathBuf,
+    mut model_exists: impl FnMut(Ulid) -> bool,
+) -> Result<(), anyhow::Error> {
+    storage_dir.push("models");
+
+    if !fs::exists(&storage_dir)? {
+        return Ok(());
+    }
+
+    for item in fs::read_dir(storage_dir)? {
+        let item = item?;
+
+        if item.file_type()?.is_dir()
+            && let Ok(id) = Ulid::from_string(&item.file_name().to_string_lossy())
+            && !model_exists(id)
+        {
+            debug!("Removed attachments for {id}");
+            fs::remove_dir_all(item.path())?;
+        }
+    }
+
+    Ok(())
 }
 
 pub fn attachment_root(mut storage_dir: PathBuf, model: &Ulid) -> PathBuf {
