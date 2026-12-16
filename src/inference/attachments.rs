@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use eframe::egui::{Spinner, Ui};
 use log::error;
@@ -96,4 +99,11 @@ impl ModelAttachments {
     pub fn contains(&self, name: &str) -> bool {
         self.attachments.contains(name)
     }
+}
+
+pub fn attachment_root(mut storage_dir: PathBuf, model: &Ulid) -> PathBuf {
+    storage_dir.push("models");
+    storage_dir.push(format!("{model}"));
+
+    storage_dir
 }

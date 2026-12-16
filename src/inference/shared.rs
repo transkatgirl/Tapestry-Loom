@@ -37,11 +37,6 @@ impl InferenceCache {
     pub fn clear_embeddings(&mut self) {
         self.embeddings = Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE)));
     }
-    pub fn retain_models(&self, mut keep: impl FnMut(&Ulid) -> bool) {
-        self.tokenizers
-            .blocking_lock()
-            .retain(|identifier, _| keep(identifier));
-    }
     pub async fn embed(
         &self,
         bytes: Vec<u8>,
@@ -56,6 +51,9 @@ impl InferenceCache {
         self.embeddings.lock().push(bytes, embedding.clone());
 
         Ok(embedding)
+    }
+    pub fn clear_models(&self) {
+        self.tokenizers.blocking_lock().clear();
     }
     pub async fn tokenizer(&self, model: Ulid) -> Result<Arc<Tokenizer>, anyhow::Error> {
         let mut tokenizers = self.tokenizers.lock().await;

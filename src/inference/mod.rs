@@ -1,11 +1,4 @@
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-    ops::Range,
-    path::PathBuf,
-    rc::Rc,
-    sync::Arc,
-};
+use std::{cell::RefCell, collections::HashMap, ops::Range, path::PathBuf, rc::Rc, sync::Arc};
 
 use egui_notify::Toast;
 use futures::future::try_join_all;
@@ -18,7 +11,8 @@ use tapestry_weave::{
     jiff::Zoned,
     nanorand::WyRand,
     universal_weave::{
-        BookmarkableWeave, SortableBookmarkableWeave, SortableWeave, Weave, indexmap::IndexSet,
+        BookmarkableWeave, SortableBookmarkableWeave, SortableWeave, Weave,
+        indexmap::{IndexMap, IndexSet},
         wrappers::PositionAlignment,
     },
     weave::wrappers::LoggedTapestryWeave,
@@ -40,7 +34,7 @@ pub use settings::InferenceEngineSettings;
 use crate::{
     common::task::AbortOnDropHandle,
     inference::{
-        settings::{ClientConfig, EmbeddingEndpointConfig},
+        settings::{ClientConfig, EmbeddingEndpointConfig, InferenceModel},
         shared::{EndpointRequest, EndpointResponse, InferenceCache},
     },
 };
@@ -52,6 +46,7 @@ pub struct InferenceEngine {
 
     client: Client,
     client_config: ClientConfig,
+    model_config: IndexMap<Ulid, InferenceModel>,
     embedding_config: EmbeddingEndpointConfig,
     cache: InferenceCache,
 
@@ -253,12 +248,13 @@ impl InferenceEngine {
         settings: Rc<RefCell<InferenceEngineSettings>>,
         toasts: Arc<Mutex<Vec<Toast>>>,
     ) -> Result<Self, anyhow::Error> {
-        let (client, client_config, embedding_config) = {
+        let (client, client_config, model_config, embedding_config) = {
             let settings = settings.borrow();
 
             (
                 settings.client.build()?,
                 settings.client.clone(),
+                settings.models.clone(),
                 settings.embedding_model.clone(),
             )
         };
@@ -269,6 +265,7 @@ impl InferenceEngine {
             toasts,
             client,
             client_config,
+            model_config,
             embedding_config,
             cache: InferenceCache::new(storage_dir),
             documents: HashMap::with_capacity(8),
@@ -571,19 +568,15 @@ impl InferenceEngine {
             }
         }
 
+        if self.model_config != settings.models {
+            self.cache.clear_models();
+            self.model_config = settings.models.clone();
+        }
+
         if self.embedding_config != settings.embedding_model {
             self.cache.clear_embeddings();
             self.embedding_config = settings.embedding_model.clone();
         }
-
-        let models: HashSet<Ulid> = settings
-            .models
-            .values()
-            .map(|model| model.identifier)
-            .collect();
-
-        self.cache
-            .retain_models(|identifier| models.contains(identifier));
     }
 }
 

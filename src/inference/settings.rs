@@ -166,7 +166,7 @@ impl ClientConfig {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct InferenceModel {
     label: String,
     color: Option<Color32>,
