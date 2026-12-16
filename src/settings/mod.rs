@@ -1,16 +1,17 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
 
 use eframe::egui::{Context, Frame, ScrollArea, Ui, WidgetText};
 #[cfg(feature = "donation-link")]
 use eframe::egui::{Layout, OpenUrl, Sides};
-use egui_notify::Toasts;
+use egui_notify::{Toast, Toasts};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
 use crate::{
     AppShared,
     common::view::{Edit, View},
-    inference::InferenceEngineSettings,
+    inference::{InferenceEngine, InferenceEngineSettings},
     settings::{
         document::DocumentSettings, interface::InterfaceSettings, shortcuts::ShortcutSettings,
     },
@@ -68,6 +69,8 @@ impl View<AppShared> for SettingsView {
                             &mut SettingsShared {
                                 runtime: &shared.runtime,
                                 storage_dir: &shared.storage_dir,
+                                async_toasts: &shared.async_toasts,
+                                inference: &mut shared.inference,
                                 toasts: &mut shared.toasts,
                             },
                             ui,
@@ -81,8 +84,11 @@ impl View<AppShared> for SettingsView {
 }
 
 pub struct SettingsShared<'a> {
-    pub runtime: &'a Runtime,
+    pub runtime: &'a Arc<Runtime>,
     pub storage_dir: &'a PathBuf,
+    pub async_toasts: &'a Arc<Mutex<Vec<Toast>>>,
+
+    pub inference: &'a mut InferenceEngine,
     pub toasts: &'a mut Toasts,
 }
 
