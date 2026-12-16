@@ -81,7 +81,7 @@ impl Edit<SettingsShared<'_>> for InferenceEngineSettings {
         }
 
         if let Some(action) = action {
-            action.apply_indexmap(&mut self.models, |_| Ulid::generate());
+            action.apply_indexmap(&mut self.models, |v| v.identifier);
         }
 
         ui.separator();

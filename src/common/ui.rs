@@ -454,7 +454,7 @@ impl ListAction {
             Self::MoveDown(index) => items.swap_indices(index, index + 1),
             Self::Copy(index) => {
                 let value = items[index].clone();
-                items.insert_before(index, generate_key(&value), value);
+                items.insert_before((index + 1).min(items.len()), generate_key(&value), value);
             }
             Self::Delete(index) => {
                 items.shift_remove_index(index);
