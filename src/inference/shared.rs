@@ -8,7 +8,7 @@ use tapestry_weave::InnerNodeContent;
 use tokio::{sync::Mutex as AsyncMutex, task};
 use ulid::Ulid;
 
-use super::{PromptSegment, tokenizer::Tokenizer};
+use super::{PromptSegment, attachments::attachment_root, tokenizer::Tokenizer};
 
 const EMBEDDING_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(512).unwrap();
 const TOKENIZER_CACHE_MAX_SIZE: NonZeroUsize = NonZeroUsize::new(8).unwrap();
@@ -18,7 +18,7 @@ type TokenizerCache = LruCache<Ulid, Arc<Tokenizer>>;
 
 #[derive(Clone)]
 pub struct InferenceCache {
-    model_dir: Arc<PathBuf>,
+    storage_dir: PathBuf,
     embeddings: Arc<Mutex<EmbeddingCache>>,
     tokenizers: Arc<AsyncMutex<TokenizerCache>>,
 }
@@ -26,13 +26,10 @@ pub struct InferenceCache {
 impl InferenceCache {
     pub fn new(storage_dir: PathBuf) -> Self {
         Self {
-            model_dir: Arc::new(storage_dir.join("models")),
+            storage_dir,
             embeddings: Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE))),
             tokenizers: Arc::new(AsyncMutex::new(LruCache::new(TOKENIZER_CACHE_MAX_SIZE))),
         }
-    }
-    pub fn model_path(&self, model: Ulid) -> PathBuf {
-        self.model_dir.join(format!("{model}"))
     }
     pub fn clear_embeddings(&mut self) {
         self.embeddings = Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE)));
@@ -62,7 +59,7 @@ impl InferenceCache {
             return Ok(tokenizer.clone());
         }
 
-        let path = self.model_path(model);
+        let path = attachment_root(self.storage_dir.clone(), &model);
 
         let tokenizer =
             task::spawn_blocking(move || Tokenizer::load(&path).map(Arc::new)).await??;

@@ -14,7 +14,7 @@ use ulid::Ulid;
 use crate::{
     common::ui::{config_list, config_map},
     inference::{
-        attachments::ModelAttachments,
+        attachments::{AttachmentOption, ModelAttachments},
         openai::parser::{CompletionOptions, parse_completion_response, parse_embedding_response},
         shared::{
             EndpointRequest, EndpointResponse, InferenceCache, error_for_status, segment_text,
@@ -354,7 +354,17 @@ impl OpenAICompletionsConfig {
                 shared,
                 ui,
                 id,
-                ["tokenizer.json", "tokenizer_config.json"].into_iter(),
+                [
+                    AttachmentOption {
+                        filename: "tokenizer.json",
+                        filter: Some(("JSON", &["json"])),
+                    },
+                    AttachmentOption {
+                        filename: "tokenizer_config.json",
+                        filter: Some(("JSON", &["json"])),
+                    },
+                ]
+                .into_iter(),
             );
 
             if self.attachments.contains("tokenizer.json")

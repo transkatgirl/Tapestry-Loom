@@ -1,10 +1,13 @@
 use std::{
     collections::{HashMap, HashSet},
+    fs,
     path::PathBuf,
 };
 
 use eframe::egui::{Spinner, Ui};
-use log::error;
+use egui_notify::Toast;
+use log::{error, warn};
+use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
 use ulid::Ulid;
@@ -46,24 +49,24 @@ impl ModelAttachments {
         shared: &mut SettingsShared,
         ui: &mut Ui,
         model: &Ulid,
-        options: impl Iterator<Item = &'a str>,
+        options: impl Iterator<Item = AttachmentOption<'a>>,
     ) {
         for option in options {
             ui.horizontal(|ui| {
-                ui.label(option);
+                ui.label(option.filename);
 
-                if let Some(task) = self.tasks.get(option) {
+                if let Some(task) = self.tasks.get(option.filename) {
                     ui.add(Spinner::new());
 
                     if task.is_finished()
-                        && let Some(task) = self.tasks.remove(option)
+                        && let Some(task) = self.tasks.remove(option.filename)
                     {
                         match shared.runtime.block_on(task) {
                             Ok(true) => {
-                                self.attachments.insert(option.to_string());
+                                self.attachments.insert(option.filename.to_string());
                             }
                             Ok(false) => {
-                                self.attachments.remove(option);
+                                self.attachments.remove(option.filename);
                             }
                             Err(error) => {
                                 error!("Background task failed: {:?}", error);
@@ -72,24 +75,103 @@ impl ModelAttachments {
                         }
                     }
                 } else {
-                    if self.attachments.contains(option) {
+                    if self.attachments.contains(option.filename) {
                         if ui
                             .button("\u{E334}")
                             .on_hover_text("Replace attachment")
                             .clicked()
+                            && let Some(picked) = option.dialog().pick_file()
                         {
-                            // TODO
+                            let mut path = attachment_root(shared.storage_dir.clone(), model);
+                            path.push(option.filename);
+
+                            let toasts = shared.async_toasts.clone();
+
+                            self.tasks.insert(
+                                option.filename.to_string(),
+                                shared.runtime.spawn_blocking(move || {
+                                    match fs::remove_file(&path) {
+                                        Ok(_) => match fs::copy(&picked, &path) {
+                                            Ok(_) => true,
+                                            Err(error) => {
+                                                toasts.lock().push(Toast::error(format!(
+                                                    "Unable to import {:?}",
+                                                    picked
+                                                )));
+                                                warn!(
+                                                    "Unable to copy file {:?} to {:?}: {:?}",
+                                                    picked, path, error
+                                                );
+                                                false
+                                            }
+                                        },
+                                        Err(error) => {
+                                            toasts.lock().push(Toast::error(format!(
+                                                "Unable to detach {:?}",
+                                                path
+                                            )));
+                                            warn!("Unable to remove file {:?}: {:?}", path, error);
+                                            true
+                                        }
+                                    }
+                                }),
+                            );
                         }
                         if ui
                             .button("\u{E18E}")
                             .on_hover_text("Remove attachment")
                             .clicked()
                         {
-                            // TODO
+                            let mut path = attachment_root(shared.storage_dir.clone(), model);
+                            path.push(option.filename);
+
+                            let toasts = shared.async_toasts.clone();
+
+                            self.tasks.insert(
+                                option.filename.to_string(),
+                                shared.runtime.spawn_blocking(move || {
+                                    match fs::remove_file(&path) {
+                                        Ok(_) => false,
+                                        Err(error) => {
+                                            toasts.lock().push(Toast::error(format!(
+                                                "Unable to detach {:?}",
+                                                path
+                                            )));
+                                            warn!("Unable to remove file {:?}: {:?}", path, error);
+                                            true
+                                        }
+                                    }
+                                }),
+                            );
                         }
                     } else {
-                        if ui.button("\u{E12d}").on_hover_text("Attach file").clicked() {
-                            // TODO
+                        if ui.button("\u{E12d}").on_hover_text("Attach file").clicked()
+                            && let Some(picked) = option.dialog().pick_file()
+                        {
+                            let mut path = attachment_root(shared.storage_dir.clone(), model);
+                            path.push(option.filename);
+
+                            let toasts = shared.async_toasts.clone();
+
+                            self.tasks.insert(
+                                option.filename.to_string(),
+                                shared.runtime.spawn_blocking(move || {
+                                    match fs::copy(&picked, &path) {
+                                        Ok(_) => true,
+                                        Err(error) => {
+                                            toasts.lock().push(Toast::error(format!(
+                                                "Unable to import {:?}",
+                                                picked
+                                            )));
+                                            warn!(
+                                                "Unable to copy file {:?} to {:?}: {:?}",
+                                                picked, path, error
+                                            );
+                                            false
+                                        }
+                                    }
+                                }),
+                            );
                         }
                     }
                 }
@@ -97,7 +179,26 @@ impl ModelAttachments {
         }
     }
     pub fn contains(&self, name: &str) -> bool {
-        self.attachments.contains(name)
+        self.attachments.contains(name) && !self.tasks.contains_key(name)
+    }
+}
+
+pub struct AttachmentOption<'a> {
+    pub filename: &'a str,
+    pub filter: Option<(&'a str, &'a [&'a str])>,
+}
+
+impl AttachmentOption<'_> {
+    fn dialog(&self) -> FileDialog {
+        let mut dialog = FileDialog::new()
+            .set_file_name(self.filename)
+            .set_can_create_directories(true);
+
+        if let Some((name, extensions)) = self.filter {
+            dialog = dialog.add_filter(name, extensions);
+        }
+
+        dialog
     }
 }
 
