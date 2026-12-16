@@ -59,7 +59,9 @@ impl ModelAttachments {
                             Ok(true) => {
                                 self.attachments.insert(option.to_string());
                             }
-                            Ok(false) => {}
+                            Ok(false) => {
+                                self.attachments.remove(option);
+                            }
                             Err(error) => {
                                 error!("Background task failed: {:?}", error);
                                 shared.toasts.error("Background task failed");
