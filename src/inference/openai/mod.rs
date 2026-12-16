@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use anyhow::anyhow;
-use eframe::egui::{TextEdit, Ui, Widget};
+use eframe::egui::{CollapsingHeader, TextEdit, Ui, Widget};
 use log::trace;
 use reqwest::{
     Client,
@@ -349,32 +349,34 @@ impl OpenAICompletionsConfig {
             .ui(ui)
             .on_hover_text("Endpoint URL");
 
-        ui.collapsing("Tokenization", |ui| {
-            if self.attachments.ui(
-                shared,
-                ui,
-                id,
-                [
-                    AttachmentOption {
-                        filename: "tokenizer.json",
-                        filter: Some(("JSON", &["json"])),
-                    },
-                    AttachmentOption {
-                        filename: "tokenizer_config.json",
-                        filter: Some(("JSON", &["json"])),
-                    },
-                ]
-                .into_iter(),
-            ) {
-                shared.inference.cache.drop_tokenizer(id);
-            }
+        CollapsingHeader::new("Tokenization")
+            .id_salt(id)
+            .show(ui, |ui| {
+                if self.attachments.ui(
+                    shared,
+                    ui,
+                    id,
+                    [
+                        AttachmentOption {
+                            filename: "tokenizer.json",
+                            filter: Some(("JSON", &["json"])),
+                        },
+                        AttachmentOption {
+                            filename: "tokenizer_config.json",
+                            filter: Some(("JSON", &["json"])),
+                        },
+                    ]
+                    .into_iter(),
+                ) {
+                    shared.inference.cache.drop_tokenizer(id);
+                }
 
-            if self.attachments.contains("tokenizer.json")
-                && self.attachments.contains("tokenizer_config.json")
-            {
-                self.tokenizer.ui(ui);
-            }
-        });
+                if self.attachments.contains("tokenizer.json")
+                    && self.attachments.contains("tokenizer_config.json")
+                {
+                    self.tokenizer.ui(ui);
+                }
+            });
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);
 
