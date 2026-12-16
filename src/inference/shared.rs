@@ -49,8 +49,11 @@ impl InferenceCache {
 
         Ok(embedding)
     }
-    pub fn clear_models(&self) {
-        self.tokenizers.blocking_lock().clear();
+    pub fn drop_tokenizer(&self, model: &Ulid) {
+        self.tokenizers.blocking_lock().retain(|k, _| k != model);
+    }
+    pub fn retain_tokenizers(&self, mut keep: impl FnMut(&Ulid) -> bool) {
+        self.tokenizers.blocking_lock().retain(|k, _| keep(k));
     }
     pub async fn tokenizer(&self, model: Ulid) -> Result<Arc<Tokenizer>, anyhow::Error> {
         let mut tokenizers = self.tokenizers.lock().await;

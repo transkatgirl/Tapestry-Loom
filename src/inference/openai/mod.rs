@@ -350,7 +350,7 @@ impl OpenAICompletionsConfig {
             .on_hover_text("Endpoint URL");
 
         ui.collapsing("Tokenization", |ui| {
-            self.attachments.ui(
+            if self.attachments.ui(
                 shared,
                 ui,
                 id,
@@ -365,7 +365,9 @@ impl OpenAICompletionsConfig {
                     },
                 ]
                 .into_iter(),
-            );
+            ) {
+                shared.inference.cache.drop_tokenizer(id);
+            }
 
             if self.attachments.contains("tokenizer.json")
                 && self.attachments.contains("tokenizer_config.json")

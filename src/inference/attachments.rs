@@ -50,7 +50,7 @@ impl ModelAttachments {
         ui: &mut Ui,
         model: &Ulid,
         options: impl Iterator<Item = AttachmentOption<'a>>,
-    ) {
+    ) -> bool {
         for option in options {
             ui.horizontal(|ui| {
                 ui.label(option.filename);
@@ -177,6 +177,8 @@ impl ModelAttachments {
                 }
             });
         }
+
+        !self.tasks.is_empty()
     }
     pub fn contains(&self, name: &str) -> bool {
         self.attachments.contains(name) && !self.tasks.contains_key(name)
