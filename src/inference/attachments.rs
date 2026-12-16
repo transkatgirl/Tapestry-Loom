@@ -2,11 +2,13 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::PathBuf,
+    sync::Arc,
 };
 
 use eframe::egui::{Spinner, Ui};
 use egui_notify::Toast;
 use log::{error, warn};
+use parking_lot::Mutex;
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
@@ -82,81 +84,12 @@ impl ModelAttachments {
                             .clicked()
                             && let Some(picked) = option.dialog().pick_file()
                         {
-                            let mut path = attachment_root(shared.storage_dir.clone(), model);
-                            path.push(option.filename);
-
-                            let toasts = shared.async_toasts.clone();
-
-                            self.tasks.insert(
+                            self.spawn_task(
+                                shared,
+                                model,
                                 option.filename.to_string(),
-                                shared.runtime.spawn_blocking(move || {
-                                    match fs::remove_file(&path) {
-                                        Ok(_) => match fs::copy(&picked, &path) {
-                                            Ok(_) => true,
-                                            Err(error) => {
-                                                toasts.lock().push(Toast::error(format!(
-                                                    "Unable to import {:?}",
-                                                    picked
-                                                )));
-                                                warn!(
-                                                    "Unable to copy file {:?} to {:?}: {:?}",
-                                                    picked, path, error
-                                                );
-                                                false
-                                            }
-                                        },
-                                        Err(error) => {
-                                            toasts.lock().push(Toast::error(format!(
-                                                "Unable to detach {:?}",
-                                                path
-                                            )));
-                                            warn!("Unable to remove file {:?}: {:?}", path, error);
-                                            true
-                                        }
-                                    }
-                                }),
-                            );
-                        }
-                        if ui
-                            .button("\u{E18E}")
-                            .on_hover_text("Remove attachment")
-                            .clicked()
-                        {
-                            let mut path = attachment_root(shared.storage_dir.clone(), model);
-                            path.push(option.filename);
-
-                            let toasts = shared.async_toasts.clone();
-
-                            self.tasks.insert(
-                                option.filename.to_string(),
-                                shared.runtime.spawn_blocking(move || {
-                                    match fs::remove_file(&path) {
-                                        Ok(_) => false,
-                                        Err(error) => {
-                                            toasts.lock().push(Toast::error(format!(
-                                                "Unable to detach {:?}",
-                                                path
-                                            )));
-                                            warn!("Unable to remove file {:?}: {:?}", path, error);
-                                            true
-                                        }
-                                    }
-                                }),
-                            );
-                        }
-                    } else {
-                        if ui.button("\u{E12d}").on_hover_text("Attach file").clicked()
-                            && let Some(picked) = option.dialog().pick_file()
-                        {
-                            let mut path = attachment_root(shared.storage_dir.clone(), model);
-                            path.push(option.filename);
-
-                            let toasts = shared.async_toasts.clone();
-
-                            self.tasks.insert(
-                                option.filename.to_string(),
-                                shared.runtime.spawn_blocking(move || {
-                                    match fs::copy(&picked, &path) {
+                                move |path, toasts| match fs::remove_file(&path) {
+                                    Ok(_) => match fs::copy(&picked, &path) {
                                         Ok(_) => true,
                                         Err(error) => {
                                             toasts.lock().push(Toast::error(format!(
@@ -169,8 +102,62 @@ impl ModelAttachments {
                                             );
                                             false
                                         }
+                                    },
+                                    Err(error) => {
+                                        toasts.lock().push(Toast::error(format!(
+                                            "Unable to detach {:?}",
+                                            path
+                                        )));
+                                        warn!("Unable to remove file {:?}: {:?}", path, error);
+                                        true
                                     }
-                                }),
+                                },
+                            );
+                        }
+                        if ui
+                            .button("\u{E18E}")
+                            .on_hover_text("Remove attachment")
+                            .clicked()
+                        {
+                            self.spawn_task(
+                                shared,
+                                model,
+                                option.filename.to_string(),
+                                move |path, toasts| match fs::remove_file(&path) {
+                                    Ok(_) => false,
+                                    Err(error) => {
+                                        toasts.lock().push(Toast::error(format!(
+                                            "Unable to detach {:?}",
+                                            path
+                                        )));
+                                        warn!("Unable to remove file {:?}: {:?}", path, error);
+                                        true
+                                    }
+                                },
+                            );
+                        }
+                    } else {
+                        if ui.button("\u{E12d}").on_hover_text("Attach file").clicked()
+                            && let Some(picked) = option.dialog().pick_file()
+                        {
+                            self.spawn_task(
+                                shared,
+                                model,
+                                option.filename.to_string(),
+                                move |path, toasts| match fs::copy(&picked, &path) {
+                                    Ok(_) => true,
+                                    Err(error) => {
+                                        toasts.lock().push(Toast::error(format!(
+                                            "Unable to import {:?}",
+                                            picked
+                                        )));
+                                        warn!(
+                                            "Unable to copy file {:?} to {:?}: {:?}",
+                                            picked, path, error
+                                        );
+                                        false
+                                    }
+                                },
                             );
                         }
                     }
@@ -179,6 +166,44 @@ impl ModelAttachments {
         }
 
         !self.tasks.is_empty()
+    }
+    fn spawn_task(
+        &mut self,
+        shared: &mut SettingsShared,
+        model: &Ulid,
+        filename: String,
+        func: impl FnOnce(PathBuf, Arc<Mutex<Vec<Toast>>>) -> bool + Send + 'static,
+    ) {
+        let mut path = attachment_root(shared.storage_dir.clone(), model);
+
+        let toasts = shared.async_toasts.clone();
+
+        self.tasks.insert(
+            filename.clone(),
+            shared.runtime.spawn_blocking(move || {
+                match fs::exists(&path) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        if let Err(error) = fs::create_dir_all(&path) {
+                            toasts
+                                .lock()
+                                .push(Toast::error("Unable to create attachment directory"));
+                            warn!("Unable to create directory at {:?}: {:?}", path, error);
+                        }
+                    }
+                    Err(error) => {
+                        toasts.lock().push(Toast::error(
+                            "Unable to check if attachment directory exists",
+                        ));
+                        error!("Unable to check if {:?} exists: {:?}", path, error);
+                    }
+                }
+
+                path.push(filename);
+
+                func(path, toasts)
+            }),
+        );
     }
     pub fn contains(&self, name: &str) -> bool {
         self.attachments.contains(name) && !self.tasks.contains_key(name)
