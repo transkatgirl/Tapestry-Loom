@@ -8,18 +8,18 @@ use serde::{Deserialize, Serialize};
 use tapestry_weave::{LongId, MetadataMap, Model, universal_weave::indexmap::IndexMap};
 use ulid::Ulid;
 
-use super::{
-    openai::{
-        OpenAIChatCompletionsConfig, OpenAIChatCompletionsTemplate, OpenAICompletionsConfig,
-        OpenAICompletionsTemplate, OpenAIEmbeddingsConfig,
-    },
-    parameters::InferenceParameters,
-    shared::{EndpointRequest, EndpointResponse, InferenceCache},
-};
 use crate::{
     common::{
         ui::{colored_text, label_editor, list_item_buttons},
         view::Edit,
+    },
+    inference::{
+        openai::{
+            OpenAIChatCompletionsConfig, OpenAIChatCompletionsTemplate, OpenAICompletionsConfig,
+            OpenAICompletionsTemplate, OpenAIEmbeddingsConfig,
+        },
+        parameters::InferenceParameters,
+        shared::{EndpointRequest, EndpointResponse, InferenceCache},
     },
     settings::SettingsShared,
 };
@@ -72,7 +72,7 @@ impl Edit<SettingsShared<'_>> for InferenceEngineSettings {
         let length = self.models.len();
         for (index, (id, model)) in self.models.iter_mut().enumerate() {
             ui.group(|ui| {
-                model.ui(ui, id);
+                model.ui(shared, ui, id);
 
                 ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.75);
 
@@ -86,7 +86,7 @@ impl Edit<SettingsShared<'_>> for InferenceEngineSettings {
 
         ui.separator();
         ui.heading("Embedding inference");
-        self.embedding_model.ui(ui);
+        self.embedding_model.ui(shared, ui);
 
         ui.separator();
         ui.heading("Editor inference defaults");
@@ -198,7 +198,7 @@ impl InferenceModel {
             metadata: MetadataMap::default(),
         }
     }
-    fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui, id: &Ulid) {
         label_editor(ui, &mut self.label, self.endpoint.label(), &mut self.color);
 
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.75);
@@ -206,7 +206,7 @@ impl InferenceModel {
 
         let old = self.endpoint.clone();
 
-        self.endpoint.ui(ui, id);
+        self.endpoint.ui(shared, ui, id);
 
         if self.endpoint != old {
             trace!("Updating identifier for {}", id);
@@ -290,10 +290,10 @@ impl EndpointConfig {
             Self::OpenAIChatCompletions(_) => "OpenAI-style ChatCompletions",
         }
     }
-    fn ui(&mut self, ui: &mut Ui, model: &Ulid) {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui, model: &Ulid) {
         match self {
-            Self::OpenAICompletions(endpoint) => endpoint.ui(ui, model),
-            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(ui, model),
+            Self::OpenAICompletions(endpoint) => endpoint.ui(shared, ui, model),
+            Self::OpenAIChatCompletions(endpoint) => endpoint.ui(shared, ui, model),
         }
     }
     fn label(&self) -> &str {
@@ -339,7 +339,7 @@ impl EmbeddingEndpointConfig {
             Self::None => "Choose endpoint type...",
         }
     }
-    fn ui(&mut self, ui: &mut Ui) {
+    fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             let combobox_label = ui.label("Endpoint type:");
             ComboBox::from_id_salt("endpoint_embedding_chooser")
@@ -358,7 +358,7 @@ impl EmbeddingEndpointConfig {
         });
 
         match self {
-            Self::OpenAI(endpoint) => endpoint.ui(ui),
+            Self::OpenAI(endpoint) => endpoint.ui(shared, ui),
             Self::None => {}
         }
     }

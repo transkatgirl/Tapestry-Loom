@@ -21,6 +21,7 @@ use crate::{
         },
         tokenizer::TokenizerSettings,
     },
+    settings::SettingsShared,
 };
 
 mod parser;
@@ -341,7 +342,7 @@ impl OpenAITokenizerSettings {
 }
 
 impl OpenAICompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui, id: &Ulid) {
+    pub fn ui(&mut self, shared: &mut SettingsShared, ui: &mut Ui, id: &Ulid) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
@@ -350,6 +351,7 @@ impl OpenAICompletionsConfig {
 
         ui.collapsing("Tokenization", |ui| {
             self.attachments.ui(
+                shared,
                 ui,
                 id,
                 ["tokenizer.json", "tokenizer_config.json"].into_iter(),
@@ -452,7 +454,7 @@ fn default_message_role() -> String {
 }
 
 impl OpenAIChatCompletionsConfig {
-    pub fn ui(&mut self, ui: &mut Ui, _id: &Ulid) {
+    pub fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui, _id: &Ulid) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
@@ -550,7 +552,7 @@ impl Default for OpenAIEmbeddingsConfig {
 }
 
 impl OpenAIEmbeddingsConfig {
-    pub fn ui(&mut self, ui: &mut Ui) {
+    pub fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
         TextEdit::singleline(&mut self.endpoint)
             .hint_text("Endpoint URL")
             .desired_width(ui.spacing().text_edit_width * 2.0)
