@@ -82,6 +82,7 @@ impl TokenizerSettings {
                             prepend: bool| {
                 let mut tokenized = Vec::new();
                 let mut sum = Vec::new();
+                let mut last = None;
 
                 let mut base = 0;
                 let apply_mask = |token: u32, range: Range<usize>| {
@@ -96,24 +97,31 @@ impl TokenizerSettings {
                     }
                 };
 
-                for segment in segments {
-                    match segment.into_tokens(model) {
+                for segment in segments
+                    .into_iter()
+                    .map(|segment| segment.into_tokens(model))
+                    .chain([Ok(Vec::new())])
+                {
+                    match segment {
                         Ok(tokens) => {
                             if !sum.is_empty() {
-                                tokenized.extend(
-                                    tokenizer
-                                        .encode(&sum, prepend && tokenized.is_empty())?
-                                        .into_iter()
-                                        .map(|(token, range)| {
-                                            apply_mask(token, range.start + base..range.end + base)
-                                        }),
-                                );
+                                let prepend = last.map_or(prepend, |t| tokenizer.prepend_after(t));
+
+                                tokenized.extend(tokenizer.encode(&sum, prepend)?.into_iter().map(
+                                    |(token, range)| {
+                                        apply_mask(token, range.start + base..range.end + base)
+                                    },
+                                ));
 
                                 base += sum.len();
                                 sum.clear();
                             }
 
                             let len = tokens.last().map(|(_, range)| range.end).unwrap_or(0);
+
+                            if let Some((token, _)) = tokens.last() {
+                                last = Some(*token);
+                            }
 
                             tokenized.extend(tokens.into_iter().map(|(token, range)| {
                                 apply_mask(token, range.start + base..range.end + base)
@@ -125,17 +133,6 @@ impl TokenizerSettings {
                             sum.extend(bytes);
                         }
                     }
-                }
-
-                if !sum.is_empty() {
-                    tokenized.extend(
-                        tokenizer
-                            .encode(&sum, prepend && tokenized.is_empty())?
-                            .into_iter()
-                            .map(|(token, range)| {
-                                apply_mask(token, range.start + base..range.end + base)
-                            }),
-                    );
                 }
 
                 Ok::<_, Error>(tokenized)
@@ -216,6 +213,16 @@ impl Tokenizer {
     pub fn parse_special(&self) -> bool {
         !self.tokenizer.get_encode_special_tokens()
     }
+    fn prepend_after(&self, token: u32) -> bool {
+        self.tokenizer
+            .get_added_vocabulary()
+            .get_added_tokens_decoder()
+            .get(&token)
+            .is_some_and(|added| {
+                self.special_tokens.pre_tokenizer_prepends
+                    || (self.special_tokens.normalizer_prepends && !added.normalized)
+            })
+    }
     fn encode(
         &self,
         bytes: &[u8],
@@ -230,24 +237,7 @@ impl Tokenizer {
 
             if !valid.is_empty() {
                 self.encode_invalid(bytes, invalid_start..position, prepend, &mut tokens)?;
-
-                let encoding = if prepend && position == 0 {
-                    &self.tokenizer
-                } else {
-                    self.continuation_tokenizer
-                        .as_ref()
-                        .unwrap_or(&self.tokenizer)
-                }
-                .encode(valid, false)
-                .map_err(Error::from_boxed)?;
-
-                tokens.extend(
-                    encoding
-                        .get_ids()
-                        .iter()
-                        .zip(encoding.get_offsets())
-                        .map(|(&id, &(start, end))| (id, position + start..position + end)),
-                );
+                tokens.extend(self.encode_valid(valid, position, prepend)?);
 
                 position += valid.len();
                 invalid_start = position;
@@ -271,6 +261,47 @@ impl Tokenizer {
 
         Ok(tokens)
     }
+    fn encode_valid(
+        &self,
+        text: &str,
+        offset: usize,
+        prepend: bool,
+    ) -> Result<Vec<(u32, Range<usize>)>, anyhow::Error> {
+        let encode = |tokenizer: &HFTokenizer| {
+            tokenizer
+                .encode(text, false)
+                .map(|encoding| {
+                    encoding
+                        .get_ids()
+                        .iter()
+                        .copied()
+                        .zip(encoding.get_offsets().iter().copied())
+                        .map(|(id, (start, end))| (id, offset + start..offset + end))
+                        .collect()
+                })
+                .map_err(Error::from_boxed)
+        };
+
+        let Some(continuation) = self
+            .continuation_tokenizer
+            .as_ref()
+            .filter(|_| !(prepend && offset == 0))
+        else {
+            return encode(&self.tokenizer);
+        };
+
+        let mut tokens = encode(continuation)?;
+
+        if let Some(index) = tokens.iter().position(|(id, _)| self.prepend_after(*id)) {
+            let mut full = encode(&self.tokenizer)?;
+
+            if let Some(full_index) = full.iter().position(|token| *token == tokens[index]) {
+                tokens.splice(index.., full.drain(full_index..));
+            }
+        }
+
+        Ok(tokens)
+    }
     fn encode_invalid(
         &self,
         bytes: &[u8],
@@ -284,11 +315,11 @@ impl Tokenizer {
 
         let offset = range.start;
 
-        let prefix = self
-            .special_tokens
-            .dummy_prefix
-            .as_deref()
-            .filter(|_| prepend && offset == 0);
+        let prefix = self.special_tokens.dummy_prefix.as_deref().filter(|_| {
+            output.last().map_or(prepend && offset == 0, |&(token, _)| {
+                self.prepend_after(token)
+            })
+        });
 
         self.special_tokens
             .byte

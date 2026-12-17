@@ -444,6 +444,8 @@ pub struct SpecialTokens {
     pub fim: Option<FIMFormat>,
     pub byte: Option<ByteTokens>,
     pub dummy_prefix: Option<String>,
+    pub normalizer_prepends: bool,
+    pub pre_tokenizer_prepends: bool,
     pub other_special: Vec<u32>,
     pub stop: Vec<u32>,
 }
@@ -553,6 +555,12 @@ impl SpecialTokens {
                 .as_ref()
                 .and_then(token_to_id),
             dummy_prefix,
+            normalizer_prepends: tokenizer
+                .get_normalizer()
+                .is_some_and(normalizer_always_prepends),
+            pre_tokenizer_prepends: tokenizer
+                .get_pre_tokenizer()
+                .is_some_and(pre_tokenizer_always_prepends),
             other_special: {
                 let mut other_special = Vec::from_iter(
                     tokenizer_config
@@ -879,6 +887,29 @@ fn disable_prepend_pre_tokenizer(pre_tokenizer: &mut PreTokenizerWrapper) -> boo
             .fold(false, |changed, pre_tokenizer| {
                 disable_prepend_pre_tokenizer(pre_tokenizer) | changed
             }),
+        _ => false,
+    }
+}
+
+fn normalizer_always_prepends(normalizer: &NormalizerWrapper) -> bool {
+    match normalizer {
+        NormalizerWrapper::Prepend(prepend) => matches!(prepend.prepend.as_str(), "▁" | " "),
+        NormalizerWrapper::Sequence(sequence) => {
+            sequence.as_ref().iter().any(normalizer_always_prepends)
+        }
+        _ => false,
+    }
+}
+
+fn pre_tokenizer_always_prepends(pre_tokenizer: &PreTokenizerWrapper) -> bool {
+    match pre_tokenizer {
+        PreTokenizerWrapper::Metaspace(metaspace) => {
+            metaspace.prepend_scheme == PrependScheme::Always
+        }
+        PreTokenizerWrapper::ByteLevel(byte_level) => byte_level.add_prefix_space,
+        PreTokenizerWrapper::Sequence(sequence) => {
+            sequence.as_ref().iter().any(pre_tokenizer_always_prepends)
+        }
         _ => false,
     }
 }
