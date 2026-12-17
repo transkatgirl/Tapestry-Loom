@@ -248,6 +248,17 @@ impl Tokenizer {
 
         self.encode_invalid(bytes, invalid_start..position, prepend, &mut tokens)?;
 
+        let mut covered = 0;
+
+        for (_, range) in &mut tokens {
+            range.start = range.start.min(covered);
+            covered = covered.max(range.end);
+        }
+
+        if let Some((_, range)) = tokens.last_mut() {
+            range.end = range.end.max(bytes.len());
+        }
+
         Ok(tokens)
     }
     fn encode_invalid(
