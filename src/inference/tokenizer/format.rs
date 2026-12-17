@@ -125,7 +125,7 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
         markers: &["<|file_separator|>"],
     },
     // CrystalCoder
-    KnownFIMFormat {
+    /*KnownFIMFormat {
         template: &[
             LookupPiece::Bos,
             LookupPiece::Token("<|fim_prefix|>"),
@@ -137,7 +137,7 @@ const KNOWN_FIM_FORMATS: &[KnownFIMFormat] = &[
         stop: &["</s>", "<|reponame|>"],
         skip_suffix_leading_space: false,
         markers: &["</s>"],
-    },
+    },*/
     // Qwen2.5-Coder, Granite 4.0
     KnownFIMFormat {
         template: &[
