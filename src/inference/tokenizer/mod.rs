@@ -62,6 +62,13 @@ impl TokenizerSettings {
             return Err(anyhow!("FIM cannot be combined with token masking"));
         }
 
+        if masks
+            .as_ref()
+            .is_some_and(|masks| masks.iter().any(Range::is_empty))
+        {
+            return Err(anyhow!("Token masks cannot be empty"));
+        }
+
         let tokenizer = cache.tokenizer(model, self.parse_special).await?;
 
         if suffix.is_some() && (tokenizer.special_tokens.fim.is_none() || !self.allow_fim) {
