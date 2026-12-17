@@ -55,17 +55,24 @@ impl InferenceCache {
     pub fn retain_tokenizers(&self, mut keep: impl FnMut(&Ulid) -> bool) {
         self.tokenizers.blocking_lock().retain(|k, _| keep(k));
     }
-    pub async fn tokenizer(&self, model: Ulid) -> Result<Arc<Tokenizer>, anyhow::Error> {
+    pub async fn tokenizer(
+        &self,
+        model: Ulid,
+        parse_special: bool,
+    ) -> Result<Arc<Tokenizer>, anyhow::Error> {
         let mut tokenizers = self.tokenizers.lock().await;
 
-        if let Some(tokenizer) = tokenizers.get(&model) {
+        if let Some(tokenizer) = tokenizers.get(&model)
+            && tokenizer.parse_special() == parse_special
+        {
             return Ok(tokenizer.clone());
         }
 
         let path = attachment_root(self.storage_dir.clone(), &model);
 
         let tokenizer =
-            task::spawn_blocking(move || Tokenizer::load(&path).map(Arc::new)).await??;
+            task::spawn_blocking(move || Tokenizer::load(&path, parse_special).map(Arc::new))
+                .await??;
 
         tokenizers.push(model, tokenizer.clone());
 

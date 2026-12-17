@@ -719,7 +719,9 @@ impl ByteTokens {
                     output.push((token.id, range));
                 }
 
-                assert_eq!(position, offset + bytes.len());
+                if position != offset + bytes.len() {
+                    anyhow::bail!("The specified tokenizer cannot encode invalid UTF-8");
+                }
             }
             Self::SentencePiece(ids) => {
                 if !prefix.is_empty() {
@@ -779,6 +781,15 @@ pub fn configure_tokenizer(tokenizer: &mut HFTokenizer) -> Result<(), anyhow::Er
         .with_truncation(None)
         .map_err(anyhow::Error::from_boxed)?
         .with_padding(None);
+
+    if let ModelWrapper::BPE(bpe) = tokenizer.get_model()
+        && bpe.dropout.is_some_and(|dropout| dropout > 0.0)
+    {
+        let mut bpe = bpe.clone();
+        bpe.dropout = None;
+
+        tokenizer.with_model(bpe);
+    }
 
     if let Some(mut post_processor) = tokenizer.get_post_processor().cloned()
         && disable_trim_offsets(&mut post_processor)

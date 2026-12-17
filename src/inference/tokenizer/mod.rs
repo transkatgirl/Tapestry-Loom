@@ -22,6 +22,7 @@ pub struct TokenizerSettings {
     pub send_bos: bool,
     pub allow_fim: bool,
     pub allow_mask: bool,
+    pub parse_special: bool,
 }
 
 impl Default for TokenizerSettings {
@@ -30,6 +31,7 @@ impl Default for TokenizerSettings {
             send_bos: true,
             allow_fim: true,
             allow_mask: true,
+            parse_special: true,
         }
     }
 }
@@ -43,7 +45,10 @@ impl TokenizerSettings {
             .on_hover_text("Enable or disable FIM. Some tokenizer configurations can cause FIM to be mistakenly enabled for models which don't support it.");
 
         /*ui.checkbox(&mut self.allow_mask, "Allow token masking")
-        .on_hover_text("Enable or disable token masking. Some tokenizer configurations can cause token masking to be mistakenly enabled for models which don't support it.");*/ // TODO
+        .on_hover_text("Enable or disable token masking. Some tokenizer configurations can cause token masking to be mistakenly enabled for models which don't support it.");*/
+
+        ui.checkbox(&mut self.parse_special, "Parse special tokens")
+            .on_hover_text("Controls whether or not special tokens written as text (such as <|endoftext|>) are converted into their token IDs.");
     }
     pub async fn tokenize(
         &self,
@@ -57,7 +62,7 @@ impl TokenizerSettings {
             return Err(anyhow!("FIM cannot be combined with token masking"));
         }
 
-        let tokenizer = cache.tokenizer(model).await?;
+        let tokenizer = cache.tokenizer(model, self.parse_special).await?;
 
         if suffix.is_some() && (tokenizer.special_tokens.fim.is_none() || !self.allow_fim) {
             return Err(anyhow!("The specified tokenizer does not support FIM"));
@@ -186,13 +191,15 @@ pub struct Tokenizer {
 }
 
 impl Tokenizer {
-    pub fn load(root: &Path) -> Result<Self, anyhow::Error> {
+    pub fn load(root: &Path, parse_special: bool) -> Result<Self, anyhow::Error> {
         let mut tokenizer: HFTokenizer =
             serde_json::from_slice(&fs::read(root.join("tokenizer.json"))?)?;
         let tokenizer_config =
             serde_json::from_slice(&fs::read(root.join("tokenizer_config.json"))?)?;
 
         configure_tokenizer(&mut tokenizer)?;
+
+        tokenizer.set_encode_special_tokens(!parse_special);
 
         let continuation_tokenizer = continuation_tokenizer(&tokenizer)?;
 
@@ -205,6 +212,9 @@ impl Tokenizer {
             continuation_tokenizer,
             tokenizer,
         })
+    }
+    pub fn parse_special(&self) -> bool {
+        !self.tokenizer.get_encode_special_tokens()
     }
     fn encode(
         &self,
