@@ -102,7 +102,7 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
                             .unwrap_or(false);
 
                         if let Some(value) = metadata.shift_remove("modified")
-                            && value == "true"
+                            && value.eq_ignore_ascii_case("true")
                         {
                             modified = true;
                         }
@@ -158,9 +158,9 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
 
 impl From<Model> for Creator {
     fn from(mut value: Model) -> Self {
-        if value.label.to_lowercase() == "unknown model"
-            || value.label.to_lowercase() == "unknown"
-            || value.label.to_lowercase() == "n/a"
+        if value.label.eq_ignore_ascii_case("unknown model")
+            || value.label.eq_ignore_ascii_case("unknown")
+            || value.label.eq_ignore_ascii_case("n/a")
             || value.label.is_empty()
         {
             value.label = UNKNOWN_MODEL_LABEL.to_string();
@@ -172,7 +172,10 @@ impl From<Model> for Creator {
             } else {
                 Some(NewModel {
                     label: value.label,
-                    color: value.metadata.shift_remove("color"),
+                    color: value
+                        .metadata
+                        .shift_remove("color")
+                        .filter(|c| !c.is_empty()),
                     identifier: None,
                     seed: None,
                     system_fingerprint: None,
@@ -192,7 +195,9 @@ impl From<NodeContent> for NewNodeContent {
 
         let mut creator = value.model.map(Creator::from).unwrap_or(Creator::Unknown);
 
-        if let Creator::Model(Some(model)) = &mut creator {
+        if let Creator::Model(model) = &mut creator {
+            let mut identifier = None;
+
             if let InnerNodeContent::Tokens(tokens) = &mut value.content {
                 let mut model_id = None;
 
@@ -209,36 +214,62 @@ impl From<NodeContent> for NewNodeContent {
                     }
                 }
 
-                if let Some(model_id) = model_id
+                identifier = model_id
                     .and_then(|id| Ulid::from_string(&id).ok())
-                    .and_then(|id| LongId::new(id.0))
-                {
-                    model.identifier = Some(model_id);
-                }
+                    .and_then(|id| LongId::new(id.0));
             }
 
-            model.seed = value
+            let seed = value
                 .metadata
                 .shift_remove("seed")
-                .and_then(|id| id.parse::<u64>().ok());
+                .and_then(|seed| seed.parse::<u64>().ok());
+            let system_fingerprint = value
+                .metadata
+                .shift_remove("system_fingerprint")
+                .filter(|system_fingerprint| !system_fingerprint.is_empty());
+            let finish_reason = value
+                .metadata
+                .shift_remove("finish_reason")
+                .filter(|finish_reason| !finish_reason.is_empty());
 
-            model.system_fingerprint = value.metadata.shift_remove("system_fingerprint");
-            model.finish_reason = value.metadata.shift_remove("finish_reason");
+            if model.is_none()
+                && (identifier.is_some()
+                    || seed.is_some()
+                    || system_fingerprint.is_some()
+                    || finish_reason.is_some())
+            {
+                *model = Some(NewModel {
+                    label: UNKNOWN_MODEL_LABEL.to_string(),
+                    color: None,
+                    identifier: None,
+                    seed: None,
+                    system_fingerprint: None,
+                    finish_reason: None,
+                    metadata: MetadataMap::default(),
+                });
+            }
+
+            if let Some(model) = model {
+                model.identifier = identifier;
+                model.seed = seed;
+                model.system_fingerprint = system_fingerprint;
+                model.finish_reason = finish_reason;
+            }
         }
 
         let content = NewInnerNodeContent::from(value.content);
 
-        let mut modified = if let NewInnerNodeContent::Tokens(tokens) = &content {
+        let modified = if let NewInnerNodeContent::Tokens(tokens) = &content {
             tokens.iter().any(|token| token.original.is_modified())
         } else {
             false
         };
 
-        if let Some(value) = value.metadata.shift_remove("modified")
+        /*if let Some(value) = value.metadata.shift_remove("modified")
             && value.to_lowercase() == "true"
         {
             modified = true;
-        }
+        }*/
 
         Self {
             timestamp: Zoned::default(),
@@ -341,8 +372,12 @@ impl From<MetadataMap> for NewWeaveMetadata {
         let conversion_timestamp = value
             .shift_remove("converted")
             .and_then(|value| parse_rfc3339(&value));
-        let source = value.shift_remove("converted_from");
-        let source_version = value.shift_remove("converted_from_version");
+        let source = value
+            .shift_remove("converted_from")
+            .filter(|source| !source.is_empty());
+        let source_version = value
+            .shift_remove("converted_from_version")
+            .filter(|source_version| !source_version.is_empty());
 
         let mut converted_from = Vec::with_capacity(2);
 
@@ -359,7 +394,7 @@ impl From<MetadataMap> for NewWeaveMetadata {
         converted_from.push(ConvertedFrom::from_version(FORMAT_VERSION));
 
         Self {
-            title: value.shift_remove("title"),
+            title: value.shift_remove("title").filter(|t| !t.is_empty()),
             description: value
                 .shift_remove("description")
                 .filter(|d| !d.is_empty())
