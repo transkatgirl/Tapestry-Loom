@@ -43,7 +43,7 @@ jobs:
             #  uses: Swatinem/rust-cache@v2.8.2
             - name: Build
               run: |
-                  cargo build --release --locked
+                  cargo build --release --features donation-link --locked
                   cd migration-assistant
                   cargo build --release --locked
                   cd ..

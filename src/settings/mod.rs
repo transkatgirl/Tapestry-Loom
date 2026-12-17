@@ -117,7 +117,7 @@ impl Edit<SettingsShared<'_>> for Settings {
             |ui| {
                 ui.with_layout(Layout::default(), |ui| {
                     ui.heading("Interface");
-                    self.interface.ui(ui);
+                    self.interface.ui(shared, ui);
                 });
             },
             |ui| {
