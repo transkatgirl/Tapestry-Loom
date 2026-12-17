@@ -4,7 +4,7 @@ use anyhow::{Error, anyhow};
 use eframe::egui::Ui;
 use serde::{Deserialize, Serialize};
 use tapestry_weave::LongId;
-use tokenizers::Tokenizer as HFTokenizer;
+use tokenizers::{Encoding, Tokenizer as HFTokenizer};
 use tokio::task;
 use ulid::Ulid;
 
@@ -13,7 +13,7 @@ pub mod format;
 use crate::inference::{
     PromptSegment,
     shared::InferenceCache,
-    tokenizer::format::{SpecialTokens, configure_tokenizer, continuation_tokenizer},
+    tokenizer::format::{Continuation, SpecialTokens, configure_tokenizer},
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -80,7 +80,6 @@ impl TokenizerSettings {
         }
 
         let model = LongId::new(model.0).unwrap();
-
         let send_bos = self.send_bos;
 
         task::spawn_blocking(move || {
@@ -112,7 +111,12 @@ impl TokenizerSettings {
                     match segment {
                         Ok(tokens) => {
                             if !sum.is_empty() {
-                                let prepend = last.map_or(prepend, |t| tokenizer.prepend_after(t));
+                                let prepend = last.map_or(prepend, |t| {
+                                    tokenizer
+                                        .continuation
+                                        .as_ref()
+                                        .is_some_and(|c| c.prepends_after(t))
+                                });
 
                                 tokenized.extend(tokenizer.encode(&sum, prepend)?.into_iter().map(
                                     |(token, range)| {
@@ -156,7 +160,15 @@ impl TokenizerSettings {
             if let Some(suffix) = suffix
                 && let Some(fim) = &tokenizer.special_tokens.fim
             {
-                let suffix = tokenize(suffix, vec![], !fim.skip_suffix_leading_space)?;
+                let suffix = tokenize(
+                    suffix,
+                    vec![],
+                    !(fim.skip_suffix_leading_space
+                        && tokenizer
+                            .continuation
+                            .as_ref()
+                            .is_some_and(|c| c.dummy_prefix.is_some())),
+                )?;
 
                 tokenized.extend(fim.format(
                     &send_bos.then_some(tokenizer.special_tokens.bos).flatten(),
@@ -190,7 +202,7 @@ pub struct TokenizerOutput {
 
 pub struct Tokenizer {
     tokenizer: HFTokenizer,
-    continuation_tokenizer: Option<HFTokenizer>,
+    continuation: Option<Continuation>,
     special_tokens: SpecialTokens,
 }
 
@@ -205,30 +217,14 @@ impl Tokenizer {
 
         tokenizer.set_encode_special_tokens(!parse_special);
 
-        let continuation_tokenizer = continuation_tokenizer(&tokenizer)?;
-
         Ok(Self {
-            special_tokens: SpecialTokens::from_config(
-                &tokenizer,
-                &continuation_tokenizer,
-                tokenizer_config,
-            ),
-            continuation_tokenizer,
+            special_tokens: SpecialTokens::from_config(&tokenizer, tokenizer_config),
+            continuation: Continuation::new(&tokenizer)?,
             tokenizer,
         })
     }
     pub fn parse_special(&self) -> bool {
         !self.tokenizer.get_encode_special_tokens()
-    }
-    fn prepend_after(&self, token: u32) -> bool {
-        self.tokenizer
-            .get_added_vocabulary()
-            .get_added_tokens_decoder()
-            .get(&token)
-            .is_some_and(|added| {
-                self.special_tokens.pre_tokenizer_prepends
-                    || (self.special_tokens.normalizer_prepends && !added.normalized)
-            })
     }
     fn encode(
         &self,
@@ -274,9 +270,8 @@ impl Tokenizer {
         offset: usize,
         prepend: bool,
     ) -> Result<Vec<(u32, Range<usize>)>, anyhow::Error> {
-        let encode = |tokenizer: &HFTokenizer| {
-            tokenizer
-                .encode(text, false)
+        let collect = |encoding: tokenizers::Result<Encoding>| {
+            encoding
                 .map(|encoding| {
                     encoding
                         .get_ids()
@@ -290,17 +285,20 @@ impl Tokenizer {
         };
 
         let Some(continuation) = self
-            .continuation_tokenizer
+            .continuation
             .as_ref()
             .filter(|_| !(prepend && offset == 0))
         else {
-            return encode(&self.tokenizer);
+            return collect(self.tokenizer.encode(text, false));
         };
 
-        let mut tokens = encode(continuation)?;
+        let mut tokens = collect(continuation.tokenizer.encode(text, false))?;
 
-        if let Some(index) = tokens.iter().position(|(id, _)| self.prepend_after(*id)) {
-            let mut full = encode(&self.tokenizer)?;
+        if let Some(index) = tokens
+            .iter()
+            .position(|(id, _)| continuation.normalizer_prepends_after(*id))
+        {
+            let mut full = collect(self.tokenizer.encode(text, false))?;
 
             if let Some(full_index) = full.iter().position(|token| *token == tokens[index]) {
                 tokens.splice(index.., full.drain(full_index..));
@@ -322,9 +320,11 @@ impl Tokenizer {
 
         let offset = range.start;
 
-        let prefix = self.special_tokens.dummy_prefix.as_deref().filter(|_| {
-            output.last().map_or(prepend && offset == 0, |&(token, _)| {
-                self.prepend_after(token)
+        let prefix = self.continuation.as_ref().and_then(|continuation| {
+            continuation.dummy_prefix.as_deref().filter(|_| {
+                output.last().map_or(prepend && offset == 0, |(token, _)| {
+                    continuation.prepends_after(*token)
+                })
             })
         });
 

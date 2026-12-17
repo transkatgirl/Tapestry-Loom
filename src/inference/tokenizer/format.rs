@@ -5,8 +5,8 @@ use serde_json::{Value, from_value};
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 use tokenizers::{
     DecoderWrapper, Model, ModelWrapper, NormalizerWrapper, PostProcessorWrapper,
-    PreTokenizerWrapper, Tokenizer as HFTokenizer, decoders::metaspace::PrependScheme,
-    normalizers::Sequence,
+    PreTokenizedString, PreTokenizer, PreTokenizerWrapper, Tokenizer as HFTokenizer, TokenizerImpl,
+    decoders::metaspace::PrependScheme, normalizers::Sequence,
 };
 
 // based on llama.cpp src/llama-vocab.cpp
@@ -358,10 +358,10 @@ pub struct FIMFormat {
 }
 
 impl FIMFormat {
-    fn from_config(tokenizer: &HFTokenizer, dummy_prefix: &Option<String>) -> Option<Self> {
+    fn from_config(tokenizer: &HFTokenizer) -> Option<Self> {
         KNOWN_FIM_FORMATS
             .iter()
-            .find_map(|format| format.resolve(tokenizer, dummy_prefix))
+            .find_map(|format| format.resolve(tokenizer))
     }
     pub fn format<'a>(
         &'a self,
@@ -384,7 +384,7 @@ impl FIMFormat {
 }
 
 impl KnownFIMFormat {
-    fn resolve(&self, tokenizer: &HFTokenizer, dummy_prefix: &Option<String>) -> Option<FIMFormat> {
+    fn resolve(&self, tokenizer: &HFTokenizer) -> Option<FIMFormat> {
         for marker in self.markers {
             tokenizer.token_to_id(marker)?;
         }
@@ -427,7 +427,7 @@ impl KnownFIMFormat {
         Some(FIMFormat {
             template,
             stop,
-            skip_suffix_leading_space: self.skip_suffix_leading_space && dummy_prefix.is_some(),
+            skip_suffix_leading_space: self.skip_suffix_leading_space,
         })
     }
 }
@@ -443,19 +443,12 @@ pub struct SpecialTokens {
     pub mask: Option<u32>,
     pub fim: Option<FIMFormat>,
     pub byte: Option<ByteTokens>,
-    pub dummy_prefix: Option<String>,
-    pub normalizer_prepends: bool,
-    pub pre_tokenizer_prepends: bool,
     pub other_special: Vec<u32>,
     pub stop: Vec<u32>,
 }
 
 impl SpecialTokens {
-    pub fn from_config(
-        tokenizer: &HFTokenizer,
-        continuation_tokenizer: &Option<HFTokenizer>,
-        mut tokenizer_config: TokenizerConfig,
-    ) -> Self {
+    pub fn from_config(tokenizer: &HFTokenizer, mut tokenizer_config: TokenizerConfig) -> Self {
         let token_to_id = |t: &TokenField| t.as_str().and_then(|t| tokenizer.token_to_id(t));
 
         let added_tokens = tokenizer.get_added_vocabulary().get_added_tokens_decoder();
@@ -477,17 +470,6 @@ impl SpecialTokens {
                     .ok()
             }
         };
-
-        let dummy_prefix = continuation_tokenizer.as_ref().and_then(|continuation| {
-            tokenizer
-                .encode("x", false)
-                .ok()?
-                .get_tokens()
-                .concat()
-                .strip_suffix(&continuation.encode("x", false).ok()?.get_tokens().concat())
-                .filter(|prefix| !prefix.is_empty())
-                .map(str::to_string)
-        });
 
         let bos = tokenizer_config.bos_token.as_ref().and_then(token_to_id);
         let eos = tokenizer_config.eos_token.as_ref().and_then(token_to_id);
@@ -530,7 +512,7 @@ impl SpecialTokens {
             eos,
             unk: tokenizer_config.unk_token.as_ref().and_then(token_to_id),
             pad: tokenizer_config.pad_token.as_ref().and_then(token_to_id),
-            fim: FIMFormat::from_config(tokenizer, &dummy_prefix).map(|mut fim| {
+            fim: FIMFormat::from_config(tokenizer).map(|mut fim| {
                 fim.stop.retain(|t| !stop.contains(t));
 
                 fim
@@ -554,13 +536,6 @@ impl SpecialTokens {
                 .and_then(|v| from_value(v).ok())
                 .as_ref()
                 .and_then(token_to_id),
-            dummy_prefix,
-            normalizer_prepends: tokenizer
-                .get_normalizer()
-                .is_some_and(normalizer_always_prepends),
-            pre_tokenizer_prepends: tokenizer
-                .get_pre_tokenizer()
-                .is_some_and(pre_tokenizer_always_prepends),
             other_special: {
                 let mut other_special = Vec::from_iter(
                     tokenizer_config
@@ -664,31 +639,36 @@ impl ByteTokens {
             })
         });
 
-        let byte_level = tokenizer
-            .get_normalizer()
-            .is_some_and(normalizer_is_byte_level)
-            || tokenizer
-                .get_pre_tokenizer()
-                .is_some_and(pre_tokenizer_is_byte_level)
-            || decoder.is_some_and(|decoder| {
-                decoder_contains(decoder, |decoder| {
-                    matches!(decoder, DecoderWrapper::ByteLevel(_))
-                })
-            });
+        let byte_level = tokenizer.get_normalizer().is_some_and(|normalizer| {
+            normalizer_contains(normalizer, |normalizer| {
+                matches!(normalizer, NormalizerWrapper::ByteLevel(_))
+            })
+        }) || tokenizer.get_pre_tokenizer().is_some_and(|pre_tokenizer| {
+            pre_tokenizer_contains(pre_tokenizer, |pre_tokenizer| {
+                matches!(pre_tokenizer, PreTokenizerWrapper::ByteLevel(_))
+            })
+        }) || decoder.is_some_and(|decoder| {
+            decoder_contains(decoder, |decoder| {
+                matches!(decoder, DecoderWrapper::ByteLevel(_))
+            })
+        });
 
         // fix for tokenizers <0.13.3
         let unspecified = !byte_fallback && !byte_level;
 
-        (byte_fallback || unspecified)
-            .then(|| lookup(&|byte| format!("<0x{byte:02X}>")))
-            .flatten()
-            .map(Self::SentencePiece)
-            .or_else(|| {
-                (byte_level || unspecified)
-                    .then(|| lookup(&|byte| BYTE_LEVEL_CHARS[byte as usize].to_string()))
-                    .flatten()
-                    .map(Self::ByteLevel)
-            })
+        if (byte_fallback || unspecified)
+            && let Some(ids) = lookup(&|byte| format!("<0x{byte:02X}>"))
+        {
+            return Some(Self::SentencePiece(ids));
+        }
+
+        if (byte_level || unspecified)
+            && let Some(ids) = lookup(&|byte| BYTE_LEVEL_CHARS[byte as usize].to_string())
+        {
+            return Some(Self::ByteLevel(ids));
+        }
+
+        None
     }
     pub fn encode(
         &self,
@@ -764,23 +744,29 @@ fn decoder_contains(decoder: &DecoderWrapper, predicate: fn(&DecoderWrapper) -> 
     }
 }
 
-fn normalizer_is_byte_level(normalizer: &NormalizerWrapper) -> bool {
+fn normalizer_contains(
+    normalizer: &NormalizerWrapper,
+    predicate: fn(&NormalizerWrapper) -> bool,
+) -> bool {
     match normalizer {
-        NormalizerWrapper::ByteLevel(_) => true,
-        NormalizerWrapper::Sequence(sequence) => {
-            sequence.as_ref().iter().any(normalizer_is_byte_level)
-        }
-        _ => false,
+        NormalizerWrapper::Sequence(sequence) => sequence
+            .as_ref()
+            .iter()
+            .any(|normalizer| normalizer_contains(normalizer, predicate)),
+        normalizer => predicate(normalizer),
     }
 }
 
-fn pre_tokenizer_is_byte_level(pre_tokenizer: &PreTokenizerWrapper) -> bool {
+fn pre_tokenizer_contains(
+    pre_tokenizer: &PreTokenizerWrapper,
+    predicate: fn(&PreTokenizerWrapper) -> bool,
+) -> bool {
     match pre_tokenizer {
-        PreTokenizerWrapper::ByteLevel(_) => true,
-        PreTokenizerWrapper::Sequence(sequence) => {
-            sequence.as_ref().iter().any(pre_tokenizer_is_byte_level)
-        }
-        _ => false,
+        PreTokenizerWrapper::Sequence(sequence) => sequence
+            .as_ref()
+            .iter()
+            .any(|pre_tokenizer| pre_tokenizer_contains(pre_tokenizer, predicate)),
+        pre_tokenizer => predicate(pre_tokenizer),
     }
 }
 
@@ -822,36 +808,90 @@ fn disable_trim_offsets(post_processor: &mut PostProcessorWrapper) -> bool {
     }
 }
 
-pub fn continuation_tokenizer(
-    tokenizer: &HFTokenizer,
-) -> Result<Option<HFTokenizer>, anyhow::Error> {
-    let mut changed = false;
+pub type ContinuationTokenizer = TokenizerImpl<
+    ModelWrapper,
+    NormalizerWrapper,
+    ContinuationPreTokenizer,
+    PostProcessorWrapper,
+    DecoderWrapper,
+>;
 
-    let normalizer = tokenizer
-        .get_normalizer()
-        .cloned()
-        .and_then(|normalizer| strip_prepend_normalizer(normalizer, &mut changed));
+pub struct Continuation {
+    pub tokenizer: ContinuationTokenizer,
+    pub dummy_prefix: Option<String>,
+    normalizer_prepends: bool,
+    pre_tokenizer_prepends: bool,
+}
 
-    let mut pre_tokenizer = tokenizer.get_pre_tokenizer().cloned();
+impl Continuation {
+    pub fn new(tokenizer: &HFTokenizer) -> Result<Option<Self>, anyhow::Error> {
+        let mut changed = false;
 
-    changed |= pre_tokenizer
-        .as_mut()
-        .is_some_and(disable_prepend_pre_tokenizer);
+        let normalizer = tokenizer
+            .get_normalizer()
+            .cloned()
+            .and_then(|normalizer| strip_prepend_normalizer(normalizer, &mut changed));
 
-    if !changed {
-        return Ok(None);
+        let normalizer_prepends = changed;
+
+        let pre_tokenizer = tokenizer
+            .get_pre_tokenizer()
+            .cloned()
+            .map(|pre_tokenizer| ContinuationPreTokenizer::new(pre_tokenizer, &mut changed));
+
+        if !changed {
+            return Ok(None);
+        }
+
+        let pre_tokenizer_prepends = pre_tokenizer
+            .as_ref()
+            .is_some_and(ContinuationPreTokenizer::prepends);
+
+        let mut continuation = ContinuationTokenizer::new(tokenizer.get_model().clone());
+
+        continuation
+            .with_normalizer(normalizer)
+            .map_err(anyhow::Error::from_boxed)?
+            .with_pre_tokenizer(pre_tokenizer)
+            .with_post_processor(tokenizer.get_post_processor().cloned())
+            .with_decoder(tokenizer.get_decoder().cloned())
+            .with_added_vocabulary(tokenizer.get_added_vocabulary().clone());
+
+        Ok(Some(Self {
+            dummy_prefix: tokenizer.encode("x", false).ok().and_then(|encoding| {
+                encoding
+                    .get_tokens()
+                    .concat()
+                    .strip_suffix(&continuation.encode("x", false).ok()?.get_tokens().concat())
+                    .filter(|prefix| !prefix.is_empty())
+                    .map(str::to_string)
+            }),
+            tokenizer: continuation,
+            normalizer_prepends,
+            pre_tokenizer_prepends,
+        }))
     }
-
-    let mut tokenizer = tokenizer.clone();
-    let added_vocabulary = tokenizer.get_added_vocabulary().clone();
-
-    tokenizer
-        .with_normalizer(normalizer)
-        .map_err(anyhow::Error::from_boxed)?
-        .with_pre_tokenizer(pre_tokenizer)
-        .with_added_vocabulary(added_vocabulary);
-
-    Ok(Some(tokenizer))
+    pub fn normalizer_prepends_after(&self, token: u32) -> bool {
+        self.normalizer_prepends
+            && self
+                .tokenizer
+                .get_added_vocabulary()
+                .get_added_tokens_decoder()
+                .get(&token)
+                .is_some_and(|added| !added.normalized)
+    }
+    pub fn pre_tokenizer_prepends_after(&self, token: u32) -> bool {
+        self.pre_tokenizer_prepends
+            && self
+                .tokenizer
+                .get_added_vocabulary()
+                .get_added_tokens_decoder()
+                .get(&token)
+                .is_some()
+    }
+    pub fn prepends_after(&self, token: u32) -> bool {
+        self.pre_tokenizer_prepends_after(token) || self.normalizer_prepends_after(token)
+    }
 }
 
 fn strip_prepend_normalizer(
@@ -876,42 +916,82 @@ fn strip_prepend_normalizer(
     }
 }
 
-fn disable_prepend_pre_tokenizer(pre_tokenizer: &mut PreTokenizerWrapper) -> bool {
-    match pre_tokenizer {
-        PreTokenizerWrapper::Metaspace(metaspace) => {
-            mem::replace(&mut metaspace.prepend_scheme, PrependScheme::Never)
-                != PrependScheme::Never
+pub enum ContinuationPreTokenizer {
+    Wrapped(PreTokenizerWrapper),
+    Prepend {
+        prefix: char,
+        inner: PreTokenizerWrapper,
+    },
+    Sequence(Vec<ContinuationPreTokenizer>),
+}
+
+impl ContinuationPreTokenizer {
+    fn new(pre_tokenizer: PreTokenizerWrapper, changed: &mut bool) -> Self {
+        match pre_tokenizer {
+            PreTokenizerWrapper::Metaspace(mut metaspace)
+                if metaspace.prepend_scheme != PrependScheme::Never =>
+            {
+                *changed = true;
+
+                if mem::replace(&mut metaspace.prepend_scheme, PrependScheme::Never)
+                    == PrependScheme::Always
+                {
+                    Self::Prepend {
+                        prefix: metaspace.get_replacement(),
+                        inner: PreTokenizerWrapper::Metaspace(metaspace),
+                    }
+                } else {
+                    Self::Wrapped(PreTokenizerWrapper::Metaspace(metaspace))
+                }
+            }
+            PreTokenizerWrapper::ByteLevel(mut byte_level) if byte_level.add_prefix_space => {
+                *changed = true;
+
+                byte_level.add_prefix_space = false;
+
+                Self::Prepend {
+                    prefix: ' ',
+                    inner: PreTokenizerWrapper::ByteLevel(byte_level),
+                }
+            }
+            PreTokenizerWrapper::Sequence(sequence) => Self::Sequence(
+                sequence
+                    .into_iter()
+                    .map(|pre_tokenizer| Self::new(pre_tokenizer, changed))
+                    .collect(),
+            ),
+            pre_tokenizer => Self::Wrapped(pre_tokenizer),
         }
-        PreTokenizerWrapper::ByteLevel(byte_level) => mem::take(&mut byte_level.add_prefix_space),
-        PreTokenizerWrapper::Sequence(sequence) => sequence
-            .as_mut()
-            .iter_mut()
-            .fold(false, |changed, pre_tokenizer| {
-                disable_prepend_pre_tokenizer(pre_tokenizer) | changed
-            }),
-        _ => false,
+    }
+    fn prepends(&self) -> bool {
+        match self {
+            Self::Wrapped(_) => false,
+            Self::Prepend { .. } => true,
+            Self::Sequence(sequence) => sequence.iter().any(Self::prepends),
+        }
     }
 }
 
-fn normalizer_always_prepends(normalizer: &NormalizerWrapper) -> bool {
-    match normalizer {
-        NormalizerWrapper::Prepend(prepend) => matches!(prepend.prepend.as_str(), "▁" | " "),
-        NormalizerWrapper::Sequence(sequence) => {
-            sequence.as_ref().iter().any(normalizer_always_prepends)
-        }
-        _ => false,
-    }
-}
+impl PreTokenizer for ContinuationPreTokenizer {
+    fn pre_tokenize(&self, pretokenized: &mut PreTokenizedString) -> tokenizers::Result<()> {
+        match self {
+            Self::Wrapped(pre_tokenizer) => pre_tokenizer.pre_tokenize(pretokenized),
+            Self::Prepend { prefix, inner } => {
+                pretokenized.normalize(|normalized| {
+                    if normalized.offsets_original().0 != 0
+                        && !normalized.get().starts_with([' ', *prefix])
+                    {
+                        normalized.prepend(prefix.encode_utf8(&mut [0; 4]));
+                    }
 
-fn pre_tokenizer_always_prepends(pre_tokenizer: &PreTokenizerWrapper) -> bool {
-    match pre_tokenizer {
-        PreTokenizerWrapper::Metaspace(metaspace) => {
-            metaspace.prepend_scheme == PrependScheme::Always
+                    Ok(())
+                })?;
+
+                inner.pre_tokenize(pretokenized)
+            }
+            Self::Sequence(sequence) => sequence
+                .iter()
+                .try_for_each(|pre_tokenizer| pre_tokenizer.pre_tokenize(pretokenized)),
         }
-        PreTokenizerWrapper::ByteLevel(byte_level) => byte_level.add_prefix_space,
-        PreTokenizerWrapper::Sequence(sequence) => {
-            sequence.as_ref().iter().any(pre_tokenizer_always_prepends)
-        }
-        _ => false,
     }
 }
