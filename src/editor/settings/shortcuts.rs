@@ -224,12 +224,6 @@ impl ShortcutSettings {
                 &self.toggle_node_bookmarked,
                 Shortcuts::ToggleNodeBookmarked,
             );
-            update_shortcut_flag(
-                input,
-                shortcuts,
-                &self.apply_text_changes,
-                Shortcuts::ApplyTextChanges,
-            );
 
             update_shortcut_flag(input, shortcuts, &self.add_child, Shortcuts::AddChild);
             update_shortcut_flag(input, shortcuts, &self.add_sibling, Shortcuts::AddSibling);
@@ -437,6 +431,14 @@ impl ShortcutSettings {
                 shortcuts,
                 &self.activate_hovered,
                 Shortcuts::ActivateHovered,
+            );
+
+            // always lowest priority
+            update_shortcut_flag(
+                input,
+                shortcuts,
+                &self.apply_text_changes,
+                Shortcuts::ApplyTextChanges,
             );
         });
     }
