@@ -843,11 +843,13 @@ pub fn continuation_tokenizer(
     }
 
     let mut tokenizer = tokenizer.clone();
+    let added_vocabulary = tokenizer.get_added_vocabulary().clone();
 
     tokenizer
         .with_normalizer(normalizer)
         .map_err(anyhow::Error::from_boxed)?
-        .with_pre_tokenizer(pre_tokenizer);
+        .with_pre_tokenizer(pre_tokenizer)
+        .with_added_vocabulary(added_vocabulary);
 
     Ok(Some(tokenizer))
 }
