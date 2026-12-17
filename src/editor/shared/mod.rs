@@ -195,6 +195,7 @@ impl EditorShared {
                 FlagSet::empty()
             };
 
+            // includes Shortcuts::ApplyTextChanges
             if !shortcuts.is_empty() || !shared.shortcuts.global.is_empty() {
                 self.ui.apply_actions(weave);
             }

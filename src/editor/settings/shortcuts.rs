@@ -18,6 +18,8 @@ pub struct ShortcutSettings {
     toggle_node_active: Option<KeyboardShortcut>,
     #[serde(default)]
     toggle_node_bookmarked: Option<KeyboardShortcut>,
+    #[serde(default)]
+    apply_text_changes: Option<KeyboardShortcut>,
 
     #[serde(default)]
     add_child: Option<KeyboardShortcut>,
@@ -107,6 +109,7 @@ impl Default for ShortcutSettings {
             }),
             toggle_node_active: None,
             toggle_node_bookmarked: None,
+            apply_text_changes: None,
 
             add_child: None,
             add_sibling: None,
@@ -220,6 +223,12 @@ impl ShortcutSettings {
                 shortcuts,
                 &self.toggle_node_bookmarked,
                 Shortcuts::ToggleNodeBookmarked,
+            );
+            update_shortcut_flag(
+                input,
+                shortcuts,
+                &self.apply_text_changes,
+                Shortcuts::ApplyTextChanges,
             );
 
             update_shortcut_flag(input, shortcuts, &self.add_child, Shortcuts::AddChild);
@@ -452,6 +461,12 @@ impl Edit<SettingsShared<'_>> for ShortcutSettings {
             &mut self.toggle_node_bookmarked,
             "keybind-toggle_node_bookmarked",
             "Toggle bookmarked",
+        );
+        shortcut_ui(
+            ui,
+            &mut self.apply_text_changes,
+            "keybind-apply_text_changes",
+            "Apply text changes",
         );
 
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.5);
@@ -690,6 +705,7 @@ flags! {
         GenerateAtCursor,
         ToggleNodeBookmarked,
         ToggleNodeActive,
+        ApplyTextChanges,
 
         AddChild,
         AddSibling,
