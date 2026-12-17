@@ -12,7 +12,7 @@ use serde::{Deserialize as SerdeDeserialize, Serialize as SerdeSerialize};
 use ulid::Ulid;
 #[allow(deprecated)]
 use universal_weave::{
-    MetadataWeave, Weave,
+    BookmarkableWeave, MetadataWeave, SortableBookmarkableWeave, Weave,
     dependent::{DependentWeave, legacy_dependent::DependentWeave as LegacyDependentWeave},
     indexmap::{IndexMap, IndexSet},
     rkyv::{Archive, Deserialize, Serialize},
@@ -63,6 +63,14 @@ pub type MetadataMap = IndexMap<String, String, RandomState>;
 
 const MIN_PROBABILITY: f32 = 0.00005;
 
+fn parse_probability(value: &str) -> Option<f32> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|probability| !probability.is_nan())
+        .map(|probability| probability.max(MIN_PROBABILITY).ln())
+}
+
 pub fn deserialize_counterfactual_logprobs(logprobs: &str) -> Option<Vec<(Vec<u8>, MetadataMap)>> {
     serde_json::from_str::<Vec<(String, MetadataMap)>>(logprobs)
         .ok()
@@ -101,12 +109,10 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
 
                         InnerNodeToken {
                             bytes: token,
-                            logprob: metadata.shift_remove("probability").and_then(|value| {
-                                value
-                                    .parse::<f32>()
-                                    .ok()
-                                    .map(|p| p.max(MIN_PROBABILITY).ln())
-                            }),
+                            logprob: metadata
+                                .shift_remove("probability")
+                                .as_deref()
+                                .and_then(parse_probability),
                             id: if !modified {
                                 metadata
                                     .shift_remove("token_id")
@@ -126,11 +132,8 @@ impl From<InnerNodeContent> for NewInnerNodeContent {
                                                     bytes: token,
                                                     logprob: metadata
                                                         .shift_remove("probability")
-                                                        .and_then(|value| {
-                                                            value.parse::<f32>().ok().map(|p| {
-                                                                p.max(MIN_PROBABILITY).ln()
-                                                            })
-                                                        }),
+                                                        .as_deref()
+                                                        .and_then(parse_probability),
                                                     id: metadata.shift_remove("token_id").and_then(
                                                         |value| value.parse::<u32>().ok(),
                                                     ),
@@ -276,6 +279,10 @@ impl From<TapestryWeave> for NewTapestryWeave {
                 .get()
         };
 
+        let native = !["converted_from", "converted_from_version", "converted"]
+            .iter()
+            .any(|key| value.metadata.contains_key(*key));
+
         for identifier in identifiers {
             let node = value.get(&identifier).unwrap().clone();
 
@@ -294,10 +301,24 @@ impl From<TapestryWeave> for NewTapestryWeave {
                 bookmarked: node.bookmarked,
                 contents: node.contents.into(),
             };
+            if native && node.contents.creator == Creator::Unknown {
+                node.contents.creator = Creator::User(None);
+            }
             node.contents.timestamp = timestamp;
 
             assert!(output.insert(node));
         }
+
+        let mapping = mapper.into_map();
+
+        let bookmark_order: IndexSet<ShortId, BuildHasherDefault<RandomIdHasher>> =
+            value.bookmarks().iter().map(|id| mapping[id]).collect();
+
+        output.sort_bookmarks_by_id(|a, b| {
+            bookmark_order
+                .get_index_of(a)
+                .cmp(&bookmark_order.get_index_of(b))
+        });
 
         output
     }
@@ -341,7 +362,8 @@ impl From<MetadataMap> for NewWeaveMetadata {
             title: value.shift_remove("title"),
             description: value
                 .shift_remove("description")
-                .or_else(|| value.shift_remove("notes")),
+                .filter(|d| !d.is_empty())
+                .or_else(|| value.shift_remove("notes").filter(|d| !d.is_empty())),
             created: value
                 .shift_remove("created")
                 .and_then(|value| parse_rfc3339(&value))
