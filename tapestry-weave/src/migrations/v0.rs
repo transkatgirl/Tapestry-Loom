@@ -265,12 +265,6 @@ impl From<NodeContent> for NewNodeContent {
             false
         };
 
-        /*if let Some(value) = value.metadata.shift_remove("modified")
-            && value.to_lowercase() == "true"
-        {
-            modified = true;
-        }*/
-
         Self {
             timestamp: Zoned::default(),
             modified,
