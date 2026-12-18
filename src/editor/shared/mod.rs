@@ -183,11 +183,7 @@ impl EditorShared {
         }
 
         if let Some(weave) = &mut self.weave {
-            let updated = shared
-                .inference
-                .update(self.id, weave, &mut self.ui.rng)
-                .last()
-                .copied();
+            let updated = shared.inference.update(self.id, weave, &mut self.ui.rng);
 
             let shortcuts = if self.last_visible {
                 shared.shortcuts.editor
@@ -206,7 +202,7 @@ impl EditorShared {
                 &mut shared.inference,
                 self.id,
                 shortcuts,
-                updated,
+                &updated,
             );
 
             if !weave.actions.is_empty() {

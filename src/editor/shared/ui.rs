@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, mem, ops::Range, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, iter, mem, ops::Range, rc::Rc};
 
 use eframe::egui::{
     Align, Button, Color32, Direction, FontFamily, Frame, Layout, Pos2, Rect, Response, Rgba,
@@ -15,7 +15,7 @@ use tapestry_weave::{
     nanorand::{Rng, WyRand},
     universal_weave::{
         ActivePathWeave, BookmarkableWeave, DiscreteWeave, SortableBookmarkableWeave,
-        SortableWeave, Weave,
+        SortableWeave, Weave, indexmap::IndexSet,
     },
     weave::wrappers::LoggedTapestryWeave,
 };
@@ -24,7 +24,7 @@ use ulid::Ulid;
 use crate::{
     common::ui::{hover_ui, multiply_color_alpha, view_contains_pointer},
     editor::settings::{
-        interface::{InterfaceSettings, NodeColors, TokenColors},
+        interface::{InterfaceSettings, NodeColors, NodeSorting, TokenColors},
         shortcuts::Shortcuts,
     },
     inference::{
@@ -93,7 +93,7 @@ impl WeaveUi {
         inference: &mut InferenceEngine,
         id: Ulid,
         shortcuts: FlagSet<Shortcuts>,
-        updated: Option<ShortId>,
+        updated: &[ShortId],
     ) {
         if let Some((node, token_index, choice)) = self.pending_counterfactual.take() {
             self.apply_text(weave);
@@ -153,7 +153,7 @@ impl WeaveUi {
         self.handle_shortcuts(weave, shortcuts);
 
         self.selection = None;
-        self.scroll_to = updated;
+        self.scroll_to = updated.last().copied();
         if self.last_hovered != self.hovered && self.hovered.is_some() {
             self.scroll_to = self.hovered;
         }
@@ -181,6 +181,8 @@ impl WeaveUi {
 
         self.rendered_collapsing_labels.clear();
 
+        self.handle_autosort(weave, settings.node_sorting, updated);
+
         for request in self.requests.drain(..) {
             inference.request(id, weave, &self.inference_parameters, request);
         }
@@ -191,6 +193,44 @@ impl WeaveUi {
         self.settings = *settings;
 
         // TODO
+    }
+    fn handle_autosort(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        sorting: NodeSorting,
+        updated: &[ShortId],
+    ) {
+        match sorting {
+            NodeSorting::None => {}
+            NodeSorting::Model => {
+                for node in updated {
+                    weave.sort_siblings_by(node, sort::by_model);
+                }
+            }
+            NodeSorting::Confidence => {
+                for node in updated {
+                    weave.sort_siblings_by(node, sort::by_confidence);
+                }
+            }
+            NodeSorting::Seriation => {
+                let parents: IndexSet<Option<u64>> = updated
+                    .iter()
+                    .filter_map(|id| weave.get_parents(id))
+                    .flat_map(|parents| -> Box<dyn Iterator<Item = Option<u64>>> {
+                        if !parents.is_empty() {
+                            Box::new(parents.iter().copied().map(Some))
+                        } else {
+                            Box::new(iter::once(None))
+                        }
+                    })
+                    .collect();
+
+                for parent in parents {
+                    self.requests
+                        .push(InferenceRequest::seriate_children(weave, parent));
+                }
+            }
+        }
     }
     fn handle_shortcuts(&mut self, weave: &mut LoggedTapestryWeave, shortcuts: FlagSet<Shortcuts>) {
         if shortcuts.contains(Shortcuts::AddChild) {
@@ -1203,6 +1243,11 @@ impl WeaveUi {
                 .creator
                 .color()
                 .and_then(|h| Color32::from_hex(h).ok()),
+            NodeColors::Override => match &node.contents.creator {
+                Creator::Model(_) => self.settings.model_color_override,
+                Creator::User(_) => self.settings.user_color_override,
+                Creator::Unknown => None,
+            },
         }
     }
     pub fn token_intensity(&mut self, token: &InnerNodeToken) -> f32 {

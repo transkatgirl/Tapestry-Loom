@@ -519,6 +519,56 @@ impl TapestryWeave {
             true
         }
     }
+    /// Sorts the siblings of a node with the specified identifier using the comparison function cmp.
+    #[inline]
+    pub fn sort_siblings_by(
+        &mut self,
+        id: &ShortId,
+        mut cmp: impl FnMut(&TapestryNode, &TapestryNode) -> Ordering,
+    ) -> bool {
+        self.0.inner_scratchpad_mut(|weave, scratchpad| {
+            if let Some(parents) = weave.get_parents(id) {
+                if parents.is_empty() {
+                    weave.sort_roots_by(cmp);
+                } else {
+                    scratchpad.extend(parents);
+
+                    for id in scratchpad {
+                        weave.sort_children_by(id, |a, b| cmp(a, b));
+                    }
+                }
+
+                true
+            } else {
+                false
+            }
+        })
+    }
+    /// Sorts the identifiers of a node's siblings using the comparison function cmp.
+    #[inline]
+    pub fn sort_siblings_by_id(
+        &mut self,
+        id: &ShortId,
+        mut cmp: impl FnMut(&ShortId, &ShortId) -> Ordering,
+    ) -> bool {
+        self.0.inner_scratchpad_mut(|weave, scratchpad| {
+            if let Some(parents) = weave.get_parents(id) {
+                if parents.is_empty() {
+                    weave.sort_roots_by_id(cmp);
+                } else {
+                    scratchpad.extend(parents);
+
+                    for id in scratchpad {
+                        weave.sort_children_by_id(id, |a, b| cmp(a, b));
+                    }
+                }
+
+                true
+            } else {
+                false
+            }
+        })
+    }
     /// A wrapper around [`Self::split`] which separates out the unmodified version of the token before splitting.
     ///
     /// If successful, returns a tuple of identifiers corresponding to (original_token_node, split_right_side)

@@ -679,6 +679,52 @@ impl LoggedTapestryWeave {
             true
         }
     }
+    /// Sorts the siblings of a node with the specified identifier using the comparison function cmp.
+    #[inline]
+    pub fn sort_siblings_by(
+        &mut self,
+        id: &ShortId,
+        mut cmp: impl FnMut(&TapestryNode, &TapestryNode) -> Ordering,
+    ) -> bool {
+        if let Some(parents) = self.weave.get_parents(id) {
+            if parents.is_empty() {
+                self.sort_roots_by(cmp);
+            } else {
+                let parents = parents.iter().copied().collect::<Vec<_>>();
+
+                for id in parents {
+                    self.sort_children_by(&id, |a, b| cmp(a, b));
+                }
+            }
+
+            true
+        } else {
+            false
+        }
+    }
+    /// Sorts the identifiers of a node's siblings using the comparison function cmp.
+    #[inline]
+    pub fn sort_siblings_by_id(
+        &mut self,
+        id: &ShortId,
+        mut cmp: impl FnMut(&ShortId, &ShortId) -> Ordering,
+    ) -> bool {
+        if let Some(parents) = self.weave.get_parents(id) {
+            if parents.is_empty() {
+                self.sort_roots_by_id(cmp);
+            } else {
+                let parents = parents.iter().copied().collect::<Vec<_>>();
+
+                for id in parents {
+                    self.sort_children_by_id(&id, |a, b| cmp(a, b));
+                }
+            }
+
+            true
+        } else {
+            false
+        }
+    }
     /// A wrapper around [`Self::split`] which separates out the unmodified version of the token before splitting.
     ///
     /// If successful, returns a tuple of identifiers corresponding to (original_token_node, split_right_side)
