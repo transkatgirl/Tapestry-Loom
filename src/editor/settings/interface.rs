@@ -80,8 +80,8 @@ impl InterfaceSettings {
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeColors {
-    #[default]
     None,
+    #[default]
     Creator,
     Override,
 }
