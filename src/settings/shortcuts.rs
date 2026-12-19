@@ -18,7 +18,7 @@ pub struct ShortcutSettings {
     #[serde(default)]
     pub global: GlobalShortcutSettings,
 
-    #[serde(flatten)]
+    #[serde(default)]
     pub editor: EditorShortcutSettings,
 }
 

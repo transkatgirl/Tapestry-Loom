@@ -14,7 +14,7 @@ pub struct InterfaceSettings {
     #[serde(default = "default_scale")]
     pub scale: f32,
 
-    #[serde(flatten)]
+    #[serde(default)]
     pub editor: EditorInterfaceSettings,
 }
 

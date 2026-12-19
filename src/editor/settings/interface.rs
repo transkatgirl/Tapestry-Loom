@@ -2,19 +2,15 @@ use eframe::egui::{Color32, Context, Ui};
 use flagset::FlagSet;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    common::{format::optional_hex_color, view::Edit},
-    editor::settings::shortcuts::Shortcuts,
-    settings::SettingsShared,
-};
+use crate::{common::view::Edit, editor::settings::shortcuts::Shortcuts, settings::SettingsShared};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct InterfaceSettings {
+    #[serde(default)]
     pub node_colors: NodeColors,
-    #[serde(default, with = "optional_hex_color")]
     pub model_color_override: Option<Color32>,
-    #[serde(default, with = "optional_hex_color")]
     pub user_color_override: Option<Color32>,
+    #[serde(default)]
     pub token_colors: TokenColors,
     pub min_token_opacity: f32,
     #[serde(default = "default_auto_scroll")]
