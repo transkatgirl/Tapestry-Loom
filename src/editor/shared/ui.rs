@@ -202,14 +202,19 @@ impl WeaveUi {
     ) {
         match sorting {
             NodeSorting::None => {}
-            NodeSorting::Model => {
-                for node in updated {
-                    weave.sort_siblings_by(node, sort::by_model);
-                }
-            }
             NodeSorting::Confidence => {
                 for node in updated {
                     weave.sort_siblings_by(node, sort::by_confidence);
+                }
+            }
+            NodeSorting::Metadata => {
+                for node in updated {
+                    weave.sort_siblings_by(node, sort::grouped);
+                }
+            }
+            NodeSorting::Contents => {
+                for node in updated {
+                    weave.sort_siblings_by(node, sort::by_contents);
                 }
             }
             NodeSorting::Seriation => {

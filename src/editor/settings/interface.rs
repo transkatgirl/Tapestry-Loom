@@ -98,10 +98,11 @@ pub enum TokenColors {
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeSorting {
-    None,
     #[default]
-    Model,
+    None,
     Confidence,
+    Metadata,
+    Contents,
     Seriation,
 }
 
