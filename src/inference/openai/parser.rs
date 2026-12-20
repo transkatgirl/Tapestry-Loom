@@ -1,3 +1,5 @@
+use std::iter;
+
 use anyhow::anyhow;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use log::trace;
@@ -54,7 +56,7 @@ pub fn parse_completion_response(
 
                 return Ok(items
                     .into_iter()
-                    .map(|mut item| {
+                    .flat_map(|mut item| -> Box<dyn Iterator<Item = EndpointResponse>> {
                         let mut metadata = base_metadata.clone();
 
                         if let Some(role) = item.role
@@ -72,13 +74,33 @@ pub fn parse_completion_response(
                             item.contents.truncate_counterfactual(requested_top);
                         }
 
-                        EndpointResponse {
-                            root: options.echo,
-                            content: item.contents,
-                            metadata,
-                            seed: options.seed,
-                            system_fingerprint: system_fingerprint.clone(),
-                            finish_reason: item.finish_reason,
+                        if options.single_token
+                            && item.contents.token_count() == Some(1)
+                            && let InnerNodeContent::Tokens(mut tokens) = item.contents
+                        {
+                            let system_fingerprint = system_fingerprint.clone();
+
+                            Box::new(tokens.remove(0).counterfactual.into_iter().map(
+                                move |token| EndpointResponse {
+                                    root: options.echo,
+                                    content: InnerNodeContent::Tokens(vec![
+                                        InnerNodeToken::from_counterfactual_pair(token, vec![]),
+                                    ]),
+                                    metadata: metadata.clone(),
+                                    seed: options.seed,
+                                    system_fingerprint: system_fingerprint.clone(),
+                                    finish_reason: item.finish_reason.clone(),
+                                },
+                            ))
+                        } else {
+                            Box::new(iter::once(EndpointResponse {
+                                root: options.echo,
+                                content: item.contents,
+                                metadata,
+                                seed: options.seed,
+                                system_fingerprint: system_fingerprint.clone(),
+                                finish_reason: item.finish_reason,
+                            }))
                         }
                     })
                     .collect());
