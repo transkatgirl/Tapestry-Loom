@@ -430,8 +430,6 @@ impl ArchivedInnerNodeContent {
 )]
 pub struct InnerNodeToken {
     /// The token's textual representation.
-    ///
-    /// If the token is not printable, this field should be empty.
     #[serde(with = "Base64Standard")]
     pub bytes: Vec<u8>,
     /// The natural logarithm of the probability associated with the token.
