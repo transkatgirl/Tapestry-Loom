@@ -14,11 +14,9 @@ use crate::{
 };
 
 #[derive(Serialize, Deserialize, Default, Debug)]
+#[serde(default)]
 pub struct ShortcutSettings {
-    #[serde(default)]
     pub global: GlobalShortcutSettings,
-
-    #[serde(default)]
     pub editor: EditorShortcutSettings,
 }
 

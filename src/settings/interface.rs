@@ -7,14 +7,10 @@ use crate::{
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(default)]
 pub struct InterfaceSettings {
-    #[serde(default)]
     pub theme: ThemePreference,
-
-    #[serde(default = "default_scale")]
     pub scale: f32,
-
-    #[serde(default)]
     pub editor: EditorInterfaceSettings,
 }
 
