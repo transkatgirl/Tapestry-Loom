@@ -1,0 +1,70 @@
+name: Manual Builds
+
+on:
+    workflow_dispatch:
+
+env:
+    CARGO_TERM_COLOR: always
+
+jobs:
+    build:
+        name: Build for ${{ matrix.os }}
+        runs-on: ${{ matrix.os }}
+        strategy:
+            matrix:
+                include:
+                    - os: windows-latest
+                      artifact: tapestry-loom.zip
+                      artifact_name: tapestry-loom-windows-x86_64
+                    - os: macos-latest
+                      artifact: tapestry-loom.zip
+                      artifact_name: tapestry-loom-macos-aarch64
+                    - os: ubuntu-26.04
+                      artifact: tapestry-loom.tar.xz
+                      artifact_name: tapestry-loom-linux-x86_64
+                    - os: ubuntu-26.04-arm
+                      artifact: tapestry-loom.tar.xz
+                      artifact_name: tapestry-loom-linux-aarch64
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+              with:
+                  submodules: "true"
+            - name: Install dependencies
+              if: startsWith(matrix.os, 'ubuntu')
+              run: |
+                  sudo apt update
+                  sudo apt -y install build-essential
+            - name: Install latest Rust toolchain
+              uses: actions-rust-lang/setup-rust-toolchain@v1
+            - name: Build
+              run: |
+                  cargo build --release --features donation-link --locked
+                  cd migration-assistant
+                  cargo build --release --locked
+                  cd ..
+            - name: Compress
+              if: startsWith(matrix.os, 'windows')
+              run: |
+                  copy target/release/tapestry-loom.exe tapestry-loom.exe
+                  copy target/release/tapestry-loom-migration-assistant.exe tapestry-migration-assistant.exe
+                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-migration-assistant.exe
+            - name: Compress
+              if: startsWith(matrix.os, 'macos')
+              run: |
+                  cp target/release/tapestry-loom tapestry-loom
+                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
+                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-migration-assistant
+            - name: Compress
+              if: startsWith(matrix.os, 'ubuntu')
+              run: |
+                  cp target/release/tapestry-loom tapestry-loom
+                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
+                  tar -cf tapestry-loom.tar tapestry-loom tapestry-migration-assistant
+                  xz -9e tapestry-loom.tar
+            - name: Upload build artifact
+              uses: actions/upload-artifact@v6
+              with:
+                  name: ${{ matrix.artifact_name }}
+                  path: ${{ matrix.artifact }}
+                  if-no-files-found: error
