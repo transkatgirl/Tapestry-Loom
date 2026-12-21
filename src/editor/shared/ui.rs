@@ -8,8 +8,8 @@ use eframe::egui::{
 };
 use flagset::{FlagSet, flags};
 use tapestry_weave::{
-    Author, Creator, InnerNodeContent, InnerNodeToken, NodeContent, OriginalToken, ShortId,
-    TapestryNode, UNKNOWN_MODEL_LABEL,
+    Author, CounterfactualToken, Creator, InnerNodeContent, InnerNodeToken, NodeContent,
+    OriginalToken, ShortId, TapestryNode, UNKNOWN_MODEL_LABEL,
     content::{empty_user_node, from_utf8_lossy, sort},
     jiff::Zoned,
     nanorand::{Rng, WyRand},
@@ -191,8 +191,6 @@ impl WeaveUi {
 
         self.settings_changed = self.settings != *settings;
         self.settings = *settings;
-
-        // TODO
     }
     fn handle_autosort(
         &mut self,
@@ -669,7 +667,6 @@ impl WeaveUi {
                             && is_focus
                             && autoscroll.allows(ui, label_button_response.rect.height())
                         {
-                            // TODO: handle the same node being displayed multiple times in the same subview (eg. if a treelist is displaying the node once for every parent it has, only scroll to the node label above the parent before the node in the active path)
                             label_button_response.scroll_to_me(None);
                         }
 
@@ -1288,7 +1285,18 @@ impl WeaveUi {
                     None => confidence_intensity,
                 }
             }
-            TokenColors::Entropy => todo!(),
+            TokenColors::Entropy => token
+                .entropy
+                .or_else(|| {
+                    if token.counterfactual.len() >= 20 {
+                        CounterfactualToken::calculate_entropy(token.counterfactual.iter())
+                            .map(|e| e as f32)
+                    } else {
+                        None
+                    }
+                })
+                .map(|entropy| 1.0 / (1.0 + entropy))
+                .unwrap_or(logprob_intensity.unwrap_or(1.0)),
         }
     }
     pub fn token_color(
