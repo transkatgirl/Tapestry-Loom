@@ -120,7 +120,7 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
                 .get_or_insert(ui.visuals().hyperlink_color);
             let user_color = self
                 .user_color_override
-                .get_or_insert(ui.visuals().text_color());
+                .get_or_insert(ui.visuals().widgets.inactive.text_color());
 
             ui.horizontal_wrapped(|ui| {
                 let label = ui.label("Model color:").id;
@@ -138,7 +138,7 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
                 color_edit_button_srgba(ui, user_color, Alpha::Opaque).labelled_by(label);
 
                 if ui.button("\u{E148}").on_hover_text("Reset color").clicked() {
-                    *user_color = ui.visuals().text_color();
+                    *user_color = ui.visuals().widgets.inactive.text_color();
                 }
             });
         }
