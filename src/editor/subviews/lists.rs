@@ -86,7 +86,7 @@ impl TreeListView {
                                         | ButtonFlags::Bookmark
                                         | ButtonFlags::Delete
                                 },
-                                collapsing: false,
+                                collapsing: !node.to.is_empty(),
                                 show_info: true,
                                 autoscroll,
                             },
@@ -183,24 +183,22 @@ impl View<EditorShared> for TreeListView {
                 listing(ui, |ui| {
                     let autoscroll = shared.ui.calculate_autoscroll(ui);
 
-                    let mut hoisted = true;
-                    let roots = if let Some(cursor) = shared.ui.cursor
+                    let hoisted_root = if let Some(cursor) = shared.ui.cursor
                         && let Some(cursor_node) = weave.get(&cursor)
                         && cursor_node
                             .from
                             .iter()
                             .any(|cursor_parent| !weave.roots().contains(cursor_parent))
                     {
-                        vec![if !cursor_node.to.is_empty() {
-                            weave.get_primary_parent(&cursor).unwrap()
+                        if !cursor_node.to.is_empty() {
+                            weave.get_primary_parent(&cursor)
                         } else {
-                            let cursor_parent = weave.get_primary_parent(&cursor).unwrap();
-                            weave.get_primary_parent(&cursor_parent).unwrap()
-                        }]
+                            weave
+                                .get_primary_parent(&cursor)
+                                .and_then(|cursor_parent| weave.get_primary_parent(&cursor_parent))
+                        }
                     } else {
-                        hoisted = false;
-
-                        weave.roots().iter().copied().collect()
+                        None
                     };
 
                     if weave.roots().is_empty() {
@@ -208,6 +206,11 @@ impl View<EditorShared> for TreeListView {
                             shared.ui.horizontal_empty_document_label(weave, ui);
                         });
                     } else {
+                        let roots = match hoisted_root {
+                            Some(root) => vec![root],
+                            None => weave.roots().iter().copied().collect(),
+                        };
+
                         self.render_row(
                             weave,
                             roots.into_iter(),
@@ -229,7 +232,7 @@ impl View<EditorShared> for TreeListView {
                             shared.ui.document_context_menu(
                                 weave,
                                 ui,
-                                if hoisted {
+                                if hoisted_root.is_some() {
                                     FlagSet::empty()
                                 } else {
                                     DocumentContextFlags::Roots.into()
