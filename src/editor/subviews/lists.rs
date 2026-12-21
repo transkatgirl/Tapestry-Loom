@@ -52,7 +52,7 @@ impl TreeListView {
                 {
                     ui.horizontal_wrapped(|ui| {
                         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-                        shared.horizontal_omitted_node_label(node.id, ui, "Omitted child");
+                        shared.horizontal_omitted_node_label(node.id, ui, "\u{E852} Child");
                     });
                     continue;
                 }
@@ -112,7 +112,7 @@ impl TreeListView {
                                 shared.horizontal_omitted_node_label(
                                     omitted_parent,
                                     ui,
-                                    "Omitted parent",
+                                    "\u{E852} Parent",
                                 );
                             });
                         }

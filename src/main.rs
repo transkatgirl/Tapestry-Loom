@@ -12,8 +12,8 @@ use eframe::{
     CreationContext, NativeOptions, SurfaceConfig, WgpuConfiguration,
     egui::{
         self, CentralPanel, Context, CornerRadius, FontData, FontFamily, FontInsert, FontPriority,
-        IconData, Id, InsertFontFamily, Memory, Rangef, Ui, ViewportBuilder, ViewportCommand,
-        WidgetText, style::ScrollAnimation,
+        FontTweak, IconData, Id, InsertFontFamily, Memory, Rangef, Ui, ViewportBuilder,
+        ViewportCommand, WidgetText, style::ScrollAnimation,
     },
     wgpu::PresentMode,
 };
@@ -175,7 +175,12 @@ impl App {
         });
         cc.egui_ctx.add_font(FontInsert {
             name: "lucide".to_owned(),
-            data: FontData::from_static(include_bytes!("../fonts/icons/Lucide.ttf")),
+            data: FontData::from_static(include_bytes!("../fonts/icons/Lucide.ttf")).tweak(
+                FontTweak {
+                    y_offset_factor: 0.15,
+                    ..Default::default()
+                },
+            ),
             families: vec![
                 InsertFontFamily {
                     family: FontFamily::Proportional,
