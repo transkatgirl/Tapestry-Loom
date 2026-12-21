@@ -1,19 +1,18 @@
 use std::{hash::Hash, path::Path};
 
-use color::{AlphaColor, Oklch, PremulColor, PremulRgba8, Srgb};
+use color::{PremulColor, PremulRgba8, Srgb};
 use eframe::egui::{
     Align, AreaState, Color32, Context, Event, Frame, Id, InnerResponse, InputState, Key,
-    KeyboardShortcut, Layout, Modifiers, Order, PointerButton, Pos2, Rect, Response, RichText,
-    Sense, TextEdit, Tooltip, Ui, UiBuilder, Vec2, Widget,
+    KeyboardShortcut, Layout, Modifiers, Order, Pos2, Rect, Response, RichText, Sense, TextEdit,
+    Tooltip, Ui, UiBuilder, Vec2, Widget,
     color_picker::{Alpha, color_edit_button_srgba},
-    response::Flags,
     vec2,
 };
 use egui_keybind_fork::Keybind;
 use flagset::FlagSet;
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 
-pub fn clicked_rising_edge(response: &Response) -> bool {
+/*pub fn clicked_rising_edge(response: &Response) -> bool {
     // egui default is falling-edge
     // See also: https://ux.stackexchange.com/questions/16066/what-to-consider-a-click
     response.flags.contains(Flags::FAKE_PRIMARY_CLICKED)
@@ -21,7 +20,7 @@ pub fn clicked_rising_edge(response: &Response) -> bool {
             && response
                 .ctx
                 .input(|i| i.pointer.button_pressed(PointerButton::Primary)))
-}
+}*/
 
 pub fn hover_ui<R>(
     response: &Response,
@@ -233,7 +232,7 @@ pub fn format_file_size(size: usize) -> String {
     }
 }
 
-pub fn change_color_alpha(color: Color32, alpha: f32) -> Color32 {
+/*pub fn change_color_alpha(color: Color32, alpha: f32) -> Color32 {
     let color = PremulColor::from(PremulRgba8::from_u8_array(color.to_array()))
         .un_premultiply()
         .with_alpha(alpha)
@@ -242,7 +241,7 @@ pub fn change_color_alpha(color: Color32, alpha: f32) -> Color32 {
         .to_u8_array();
 
     Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3])
-}
+}*/
 
 pub fn multiply_color_alpha(color: Color32, rhs: f32) -> Color32 {
     let color = PremulColor::from(PremulRgba8::from_u8_array(color.to_array()))
@@ -267,7 +266,7 @@ pub fn overlay_colors(bottom: Color32, top: Color32, alpha: f32) -> Color32 {
     Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3])
 }
 
-pub fn into_oklch(color: Color32) -> AlphaColor<Oklch> {
+/*pub fn into_oklch(color: Color32) -> AlphaColor<Oklch> {
     PremulColor::from(PremulRgba8::from_u8_array(color.to_array()))
         .un_premultiply()
         .convert::<Oklch>()
@@ -281,7 +280,7 @@ pub fn from_oklch(color: AlphaColor<Oklch>) -> Color32 {
         .to_u8_array();
 
     Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3])
-}
+}*/
 
 // Based on egui::widgets::Separator
 pub fn label_separator(ui: &mut Ui, opacity: f32) {
