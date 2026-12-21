@@ -1295,7 +1295,7 @@ impl WeaveUi {
                         None
                     }
                 })
-                .map(|entropy| 1.0 / (1.0 + entropy))
+                .map(|entropy| (4.0 - (entropy / f32::ln(2.0))).max(0.0) / 4.0)
                 .unwrap_or(logprob_intensity.unwrap_or(1.0)),
         }
     }
@@ -1602,11 +1602,6 @@ impl WeaveUi {
                 } else {
                     ui.label(&model.label);
                 }
-
-                #[cfg(debug_assertions)]
-                if let Some(identifier) = model.identifier {
-                    ui.weak(identifier.to_string());
-                }
             }
             Creator::Model(None) => {
                 ui.label(UNKNOWN_MODEL_LABEL);
@@ -1619,11 +1614,6 @@ impl WeaveUi {
                     ui.label(text.color(color));
                 } else {
                     ui.label(text);
-                }
-
-                #[cfg(debug_assertions)]
-                if let Some(identifier) = user.identifier {
-                    ui.weak(identifier.to_string());
                 }
             }
             Creator::User(None) => {
@@ -1691,9 +1681,6 @@ impl WeaveUi {
                 .strftime("%m/%d/%Y %I:%M:%S %p")
                 .to_string(),
         );
-
-        #[cfg(debug_assertions)]
-        ui.weak(node.id.to_string());
     }
     pub fn token_tooltip(
         &mut self,
@@ -1802,7 +1789,20 @@ impl WeaveUi {
         if let Some(entropy) = token.entropy
             && entropy.is_finite()
         {
-            ui.label(format!("entropy: {:.4}", entropy));
+            ui.label(format!(
+                "entropy: {:.2} bits ({:.4})",
+                entropy / f32::ln(2.0),
+                entropy
+            ));
+        } else if token.counterfactual.len() >= 20
+            && let Some(entropy) =
+                CounterfactualToken::calculate_entropy(token.counterfactual.iter())
+        {
+            ui.label(format!(
+                "entropy (estimate): {:.2} bits ({:.4})",
+                entropy / f64::ln(2.0),
+                entropy
+            ));
         }
 
         if let Some((confidence, confidence_k)) = token.calculate_confidence()

@@ -81,16 +81,16 @@ impl View<EditorShared> for InfoView {
                             });
 
                             ui.group(|ui| {
-                                ui.weak(format!(
+                                ui.label(format!(
                                     "Created {}",
                                     metadata.created.strftime("%m/%d/%Y %I:%M:%S %p")
                                 ));
 
                                 if !metadata.converted_from.is_empty() {
-                                    ui.weak("Converted from:");
+                                    ui.label("Converted from:");
 
                                     for conversion in &metadata.converted_from {
-                                        ui.weak(format!(
+                                        ui.label(format!(
                                             "\t- {}{} ({})\n\t\t- Using {}{}",
                                             conversion.source,
                                             conversion
