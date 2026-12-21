@@ -44,6 +44,17 @@ impl TreeListView {
                     label_separator(ui, LABEL_SEPARATOR_OPACITY);
                 }
 
+                if let Some(parent) = parent
+                    && node.from.len() > 1
+                    && weave.get_primary_parent(&node.id) != Some(parent)
+                {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+                        shared.horizontal_omitted_node_label(node.id, ui, "Omitted child");
+                    });
+                    continue;
+                }
+
                 let id = Id::unique((editor_id.0, node.id));
                 let mut collapsing =
                     CollapsingState::load_with_default_open(ui.ctx(), id, DEFAULT_OPEN);
