@@ -10,7 +10,7 @@ use tapestry_weave::{
 
 use crate::inference::EndpointResponse;
 
-pub const MAX_COUNTERFACTUAL: usize = 100;
+pub const MAX_COUNTERFACTUAL: usize = 256;
 
 #[derive(Debug)]
 pub struct CompletionOptions {
