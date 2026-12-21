@@ -14,8 +14,8 @@ use tapestry_weave::{
     jiff::Zoned,
     nanorand::{Rng, WyRand},
     universal_weave::{
-        ActivePathWeave, BookmarkableWeave, DiscreteWeave, SortableBookmarkableWeave,
-        SortableWeave, Weave, indexmap::IndexSet,
+        ActivePathWeave, BookmarkableWeave, DeduplicatableContents, DiscreteWeave,
+        SortableBookmarkableWeave, SortableWeave, Weave, indexmap::IndexSet,
     },
     weave::wrappers::LoggedTapestryWeave,
 };
@@ -46,7 +46,7 @@ pub struct WeaveUi {
     hovered: Option<ShortId>,
     last_hovered: Option<ShortId>,
     scroll_to: Option<ShortId>,
-    pending_counterfactual: Option<(ShortId, usize, usize)>,
+    pending_token_action: Option<(ShortId, usize, TokenAction)>,
     pub fit: LayoutFit,
 
     pub inference_settings: Rc<RefCell<InferenceEngineSettings>>,
@@ -59,7 +59,7 @@ pub struct WeaveUi {
     pub settings_changed: bool,
 }
 
-pub const DEFAULT_OPEN: bool = false;
+pub const DEFAULT_OPEN: bool = true; // TODO: Improve node collapsing
 
 impl WeaveUi {
     pub fn new(inference_settings: Rc<RefCell<InferenceEngineSettings>>) -> Self {
@@ -95,54 +95,7 @@ impl WeaveUi {
         shortcuts: FlagSet<Shortcuts>,
         updated: &[ShortId],
     ) {
-        if let Some((node, token_index, choice)) = self.pending_counterfactual.take() {
-            self.apply_text(weave);
-
-            if let Some(original) = weave.get(&node)
-                && let InnerNodeContent::Tokens(tokens) = &original.contents.content
-                && let Some(token) = tokens.get(token_index)
-                && let Some(counterfactual) = token.counterfactual.get(choice).cloned()
-            {
-                let alternatives = token.counterfactual.clone();
-                let metadata = original.contents.metadata.clone();
-                let creator = original.contents.creator.clone();
-
-                if let Some((_, token_node, _)) =
-                    weave.split_out_token(&node, token_index, || self.rng.generate())
-                    && let Some(token_node) = weave.get(&token_node)
-                {
-                    let id = self.generate_id(weave);
-                    let from = token_node.from.clone();
-                    let active = token_node.active;
-
-                    if weave.insert_deduplicated(TapestryNode {
-                        id,
-                        from,
-                        to: Default::default(),
-                        active: false,
-                        bookmarked: false,
-                        contents: NodeContent {
-                            timestamp: Zoned::now(),
-                            modified: false,
-                            content: InnerNodeContent::Tokens(vec![
-                                InnerNodeToken::from_counterfactual_pair(
-                                    counterfactual,
-                                    alternatives,
-                                ),
-                            ]),
-                            metadata,
-                            creator,
-                        },
-                    }) {
-                        if active {
-                            weave.set_active_tree_semantics(&id, true);
-                        }
-
-                        self.cursor = Some(id);
-                    }
-                }
-            }
-        }
+        self.apply_token_actions(weave);
 
         if let Some(cursor) = self.cursor
             && !weave.contains(&cursor)
@@ -488,6 +441,108 @@ impl WeaveUi {
 
         if shortcuts.contains(Shortcuts::FitToWeave) {
             self.fit = LayoutFit::Weave;
+        }
+    }
+    fn apply_token_actions(&mut self, weave: &mut LoggedTapestryWeave) {
+        if let Some((node, token_index, action)) = self.pending_token_action.take() {
+            self.apply_text(weave);
+
+            if let Some(original) = weave.get(&node)
+                && let InnerNodeContent::Tokens(tokens) = &original.contents.content
+                && let Some(token) = tokens.get(token_index)
+            {
+                match action {
+                    TokenAction::SelectCounterfactual(choice) => {
+                        if let Some(counterfactual) = token.counterfactual.get(choice).cloned() {
+                            self.insert_token_sibling(
+                                weave,
+                                node,
+                                token_index,
+                                InnerNodeToken::from_counterfactual_pair(
+                                    counterfactual,
+                                    token.counterfactual.clone(),
+                                ),
+                            );
+                        }
+                    }
+                    TokenAction::RestoreOriginal => {
+                        if let OriginalToken::Known { bytes, id, offset } = token.original.clone() {
+                            let restored = InnerNodeToken {
+                                bytes,
+                                logprob: token.logprob,
+                                id,
+                                entropy: token.entropy,
+                                counterfactual: token.counterfactual.clone(),
+                                original: OriginalToken::Unmodified,
+                            };
+
+                            if let Some((start_node, start_index)) =
+                                find_split_start(weave, node, token_index, &restored, offset)
+                            {
+                                self.insert_token_sibling(weave, start_node, start_index, restored);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fn insert_token_sibling(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        node: ShortId,
+        token_index: usize,
+        token: InnerNodeToken,
+    ) {
+        let mut contents = if let Some(node) = weave.get(&node) {
+            NodeContent {
+                timestamp: Zoned::now(),
+                modified: false,
+                content: InnerNodeContent::Tokens(vec![token]),
+                metadata: node.contents.metadata.clone(),
+                creator: node.contents.creator.clone(),
+            }
+        } else {
+            return;
+        };
+
+        contents.normalize();
+
+        if let Some((_, token_node, _)) =
+            weave.split_out_token(&node, token_index, || self.rng.generate())
+            && let Some(token_node) = weave.get(&token_node)
+        {
+            let token_node_id = token_node.id;
+            let from = token_node.from.clone();
+            let active = token_node.active;
+
+            let id = self.generate_id(weave);
+
+            if weave.insert_deduplicated(TapestryNode {
+                id,
+                from,
+                to: Default::default(),
+                active,
+                bookmarked: false,
+                contents: contents.clone(),
+            }) {
+                self.cursor = Some(id);
+            } else if let Some(target) = weave
+                .get_siblings(&token_node_id, true, false)
+                .into_iter()
+                .flatten()
+                .find(|sibling| {
+                    weave
+                        .get_contents(sibling)
+                        .is_some_and(|c| c.is_duplicate_of(&contents))
+                })
+            {
+                if active {
+                    weave.set_active_tree_semantics(&target, true);
+                }
+
+                self.cursor = Some(target);
+            }
         }
     }
     fn split_at_caret(&mut self, weave: &mut LoggedTapestryWeave, caret: usize) -> Option<ShortId> {
@@ -1582,8 +1637,8 @@ impl WeaveUi {
             && let Some(token_index) = token_index.or((tokens.len() == 1).then_some(0))
             && let Some(token) = tokens.get(token_index)
         {
-            if let Some(choice) = self.token_tooltip(token, ui, token_flags) {
-                self.pending_counterfactual = Some((node.id, token_index, choice));
+            if let Some(action) = self.token_tooltip(token, ui, token_flags) {
+                self.pending_token_action = Some((node.id, token_index, action));
             }
             ui.separator();
         }
@@ -1623,7 +1678,7 @@ impl WeaveUi {
         }
 
         if node.contents.creator.is_model() && node.contents.modified {
-            ui.colored_label(ui.visuals().warn_fg_color, "modified: true");
+            ui.label("modified: true");
         }
 
         for (key, value) in &node.contents.metadata {
@@ -1687,7 +1742,7 @@ impl WeaveUi {
         token: &InnerNodeToken,
         ui: &mut Ui,
         flags: FlagSet<TokenTooltipFlags>,
-    ) -> Option<usize> {
+    ) -> Option<TokenAction> {
         if flags.contains(TokenTooltipFlags::Counterfactual)
             && token.counterfactual.len() > 1
             && !token.is_modified()
@@ -1737,8 +1792,8 @@ impl WeaveUi {
             });
 
             if let Some(choice) = choice {
-                ui.request_discard("Token selected");
-                return Some(choice);
+                ui.request_discard("Token action selected");
+                return Some(TokenAction::SelectCounterfactual(choice));
             }
 
             ui.separator();
@@ -1764,15 +1819,23 @@ impl WeaveUi {
                     bytes: original, ..
                 } = &token.original
                 && original != &token.bytes
+                && ui
+                    .horizontal(|ui| {
+                        ui.label("original:");
+                        ui.button(
+                            if let Ok(string) = str::from_utf8(original) {
+                                RichText::new(format!("{string:#?}"))
+                            } else {
+                                RichText::new(format!("{:?}", original))
+                            }
+                            .monospace(),
+                        )
+                        .clicked()
+                    })
+                    .inner
             {
-                ui.label(
-                    if let Ok(string) = str::from_utf8(original) {
-                        RichText::new(format!("original: {string:#?}"))
-                    } else {
-                        RichText::new(format!("original: {:?}", original))
-                    }
-                    .monospace(),
-                ); // TODO: click on original token to restore it
+                ui.request_discard("Token action selected");
+                return Some(TokenAction::RestoreOriginal);
             }
         }
 
@@ -1790,7 +1853,7 @@ impl WeaveUi {
             && entropy.is_finite()
         {
             ui.label(format!(
-                "entropy: {:.2} bits ({:.4})",
+                "entropy: {:.2} bits ({:.2} nats)",
                 entropy / f32::ln(2.0),
                 entropy
             ));
@@ -1799,7 +1862,7 @@ impl WeaveUi {
                 CounterfactualToken::calculate_entropy(token.counterfactual.iter())
         {
             ui.label(format!(
-                "entropy (estimate): {:.2} bits ({:.4})",
+                "entropy (estimate): {:.2} bits ({:.2} nats)",
                 entropy / f64::ln(2.0),
                 entropy
             ));
@@ -2108,6 +2171,12 @@ pub struct PendingText {
     pub dirty: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenAction {
+    SelectCounterfactual(usize),
+    RestoreOriginal,
+}
+
 flags! {
     pub enum ButtonFlags: u8 {
         Rtl,
@@ -2132,4 +2201,46 @@ flags! {
         Roots,
         Bookmarks,
     }
+}
+
+fn find_split_start(
+    weave: &mut LoggedTapestryWeave,
+    mut node: ShortId,
+    token_index: usize,
+    target: &InnerNodeToken,
+    mut remaining: usize,
+) -> Option<(ShortId, usize)> {
+    let mut tokens = if let InnerNodeContent::Tokens(tokens) = &weave.get_contents(&node)?.content {
+        tokens.get(..token_index)?
+    } else {
+        return None;
+    };
+
+    while remaining > 0 {
+        let Some((token, tail)) = tokens.split_last() else {
+            node = weave.get_primary_parent(&node)?;
+            tokens = match &weave.get_contents(&node)?.content {
+                InnerNodeContent::Tokens(tokens) => tokens,
+                InnerNodeContent::Snippet(snippet) if !snippet.is_empty() => {
+                    return None;
+                }
+                _ => &[],
+            };
+            continue;
+        };
+
+        if let OriginalToken::Known { bytes, id, offset } = &token.original
+            && bytes == &target.bytes
+            && id == &target.id
+            && !token.bytes.is_empty()
+            && offset + token.bytes.len() == remaining
+        {
+            remaining = *offset;
+            tokens = tail;
+        } else {
+            return None;
+        };
+    }
+
+    Some((node, tokens.len()))
 }

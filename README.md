@@ -19,9 +19,12 @@ Changes:
 	- Substantially improved functionality while reducing filesize
 - Added client-side tokenization, replacing `tapestry-tokenize`
 - Added token entropy calculation
-- Substantially improved all editor subviews
-- Improved token color coding
-- Improved node sorting
+- Substantial UI improvements
+	- Overhauled editor subviews
+	- Various UI/UX tweaks
+- Improved node & token modification tracking
+- Reduced interaction latency
+- Fixed generation bugs
 - Fixed seriation bugs
 - Fixed `migration-assistant` bugs
 	- **It is strongly recommended that you re-run `migration-assistant` on any migrated weaves.**
