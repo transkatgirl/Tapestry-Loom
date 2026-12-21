@@ -29,7 +29,7 @@ impl Default for InterfaceSettings {
             model_color_override: None,
             user_color_override: None,
             token_colors: TokenColors::default(),
-            min_token_opacity: 0.65,
+            min_token_opacity: 0.55,
             auto_scroll: true,
             node_sorting: NodeSorting::default(),
             last_node_colors: None,
@@ -172,7 +172,7 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
 
             if ui
                 .add(
-                    Slider::new(&mut min_token_opacity, 20.0..=80.0)
+                    Slider::new(&mut min_token_opacity, 0.0..=80.0)
                         .suffix("%")
                         .text("Minimum token opacity"),
                 )

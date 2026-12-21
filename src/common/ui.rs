@@ -255,6 +255,18 @@ pub fn multiply_color_alpha(color: Color32, rhs: f32) -> Color32 {
     Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3])
 }
 
+pub fn overlay_colors(bottom: Color32, top: Color32, alpha: f32) -> Color32 {
+    let bottom = PremulColor::<Srgb>::from(PremulRgba8::from_u8_array(bottom.to_array()));
+    let top = PremulColor::<Srgb>::from(PremulRgba8::from_u8_array(top.to_array()))
+        .multiply_alpha(alpha.clamp(0.0, 1.0));
+
+    let color = (top + bottom * (1.0 - top.components[3]))
+        .to_rgba8()
+        .to_u8_array();
+
+    Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3])
+}
+
 pub fn into_oklch(color: Color32) -> AlphaColor<Oklch> {
     PremulColor::from(PremulRgba8::from_u8_array(color.to_array()))
         .un_premultiply()

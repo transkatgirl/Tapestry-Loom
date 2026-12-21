@@ -92,7 +92,7 @@ impl From<UISettings> for InterfaceSettings {
                         (true, false) => TokenColors::Logprob,
                         (true, true) => TokenColors::HybridLogprobConfidence,
                     };
-                editor.min_token_opacity = value.minimum_token_opacity / 100.0;
+                editor.min_token_opacity = (value.minimum_token_opacity * 0.85).round() / 100.0;
                 editor.auto_scroll = value.auto_scroll;
                 editor.node_sorting = value.node_sorting.into();
 

@@ -22,7 +22,7 @@ use tapestry_weave::{
 use ulid::Ulid;
 
 use crate::{
-    common::ui::{hover_ui, multiply_color_alpha, view_contains_pointer},
+    common::ui::{hover_ui, multiply_color_alpha, overlay_colors, view_contains_pointer},
     editor::settings::{
         interface::{InterfaceSettings, NodeColors, NodeSorting, TokenColors},
         shortcuts::Shortcuts,
@@ -1107,6 +1107,7 @@ impl WeaveUi {
         let node_color = self
             .node_color(node)
             .unwrap_or(ui.visuals().widgets.inactive.text_color());
+        let token_background_color = ui.visuals().widgets.inactive.weak_bg_fill;
         let font_id = TextStyle::Monospace.resolve(ui.style());
 
         let handle_empty = || {
@@ -1148,7 +1149,7 @@ impl WeaveUi {
                     && str::from_utf8(&tokens[0].bytes).is_err()
                 {
                     let token = &tokens[0];
-                    let token_color = self.token_color(node_color, token);
+                    let token_color = self.token_color(token_background_color, node_color, token);
                     let token_text = format!("{:?}", token.bytes);
                     let token_text_length = token_text.len();
 
@@ -1188,7 +1189,8 @@ impl WeaveUi {
                             continue;
                         }
 
-                        let token_color = self.token_color(node_color, token);
+                        let token_color =
+                            self.token_color(token_background_color, node_color, token);
                         let token_length = token.bytes.len();
 
                         sections.push(LayoutSection {
@@ -1289,12 +1291,18 @@ impl WeaveUi {
             TokenColors::Entropy => todo!(),
         }
     }
-    pub fn token_color(&mut self, node_color: Color32, token: &InnerNodeToken) -> Color32 {
+    pub fn token_color(
+        &mut self,
+        background_color: Color32,
+        node_color: Color32,
+        token: &InnerNodeToken,
+    ) -> Color32 {
         let intensity = self.token_intensity(token);
         if intensity == 1.0 {
             node_color
         } else {
-            multiply_color_alpha(
+            overlay_colors(
+                background_color,
                 node_color,
                 intensity.clamp(self.settings.min_token_opacity, 1.0),
             )

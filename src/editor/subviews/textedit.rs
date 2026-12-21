@@ -65,7 +65,7 @@ impl Snippet {
 }
 
 impl TextEditView {
-    fn rebuild(&mut self, weave: &mut LoggedTapestryWeave, weave_ui: &mut WeaveUi) {
+    fn rebuild(&mut self, weave: &mut LoggedTapestryWeave, weave_ui: &mut WeaveUi, ui: &mut Ui) {
         let mut text = Vec::with_capacity(weave_ui.text.buffer.len());
 
         self.snippets.clear();
@@ -73,6 +73,7 @@ impl TextEditView {
 
         for node in weave.active_nodes() {
             let node_color = weave_ui.node_color(node).unwrap_or(self.default_color);
+            let token_background_color = ui.visuals().widgets.inactive.weak_bg_fill;
             let start = text.len();
 
             let mut push = |bytes: &[u8], color, token_index| {
@@ -93,7 +94,7 @@ impl TextEditView {
                     for (token_index, token) in tokens.iter().enumerate() {
                         push(
                             &token.bytes,
-                            weave_ui.token_color(node_color, token),
+                            weave_ui.token_color(token_background_color, node_color, token),
                             Some(token_index),
                         );
                     }
@@ -410,7 +411,7 @@ impl View<EditorShared> for TextEditView {
         }
 
         if !self.built {
-            self.rebuild(weave, &mut shared.ui);
+            self.rebuild(weave, &mut shared.ui, ui);
         }
 
         let mut font_id = TextStyle::Monospace.resolve(ui.style());
