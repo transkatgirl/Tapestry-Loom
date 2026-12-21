@@ -10,6 +10,8 @@ use tapestry_weave::{
 
 use crate::inference::EndpointResponse;
 
+pub const MAX_COUNTERFACTUAL: usize = 100;
+
 #[derive(Debug)]
 pub struct CompletionOptions {
     pub parameters: Vec<(String, String)>,
@@ -170,10 +172,12 @@ fn parse_item(mut json: Map<String, Value>) -> Option<ResponseItem> {
             && !parsed_logprobs.is_empty()
         {
             parsed_logprobs.iter_mut().for_each(|token| {
-                if token.counterfactual.len() > 255 {
+                if token.counterfactual.len() > MAX_COUNTERFACTUAL {
                     token.entropy =
                         CounterfactualToken::calculate_entropy(token.counterfactual.iter())
-                            .map(|e| e as f32)
+                            .map(|e| e as f32);
+
+                    token.truncate_counterfactual(MAX_COUNTERFACTUAL);
                 }
             });
 
