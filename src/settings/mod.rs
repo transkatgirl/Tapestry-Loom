@@ -13,12 +13,14 @@ use crate::{
     common::view::{Edit, View},
     inference::{InferenceEngine, InferenceEngineSettings},
     settings::{
-        document::DocumentSettings, interface::InterfaceSettings, shortcuts::ShortcutSettings,
+        document::DocumentSettings, interface::InterfaceSettings, migrations::try_legacy_formats,
+        shortcuts::ShortcutSettings,
     },
 };
 
 mod document;
 mod interface;
+mod migrations;
 pub mod shortcuts;
 
 #[derive(Debug)]
@@ -102,7 +104,16 @@ pub struct Settings {
 
 impl Settings {
     pub fn deserialize(data: &str) -> ron::error::SpannedResult<Self> {
-        ron::from_str(data)
+        match ron::from_str(data) {
+            Ok(output) => Ok(output),
+            Err(error) => {
+                if let Ok(output) = try_legacy_formats(data) {
+                    Ok(output)
+                } else {
+                    Err(error)
+                }
+            }
+        }
     }
     pub fn serialize(&self) -> ron::error::Result<String> {
         ron::to_string(self)
