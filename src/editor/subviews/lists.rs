@@ -38,6 +38,8 @@ impl TreeListView {
         indent_level: usize,
         parent: Option<ShortId>,
     ) {
+        let indent = ui.spacing().icon_width + ui.spacing().icon_spacing;
+
         for (index, node) in nodes.enumerate() {
             if let Some(node) = weave.get(&node).cloned() {
                 if indent_level != 0 || index != 0 {
@@ -63,7 +65,7 @@ impl TreeListView {
                 let mut render_label = |ui: &mut Ui| {
                     ui.horizontal_wrapped(|ui| {
                         if node.to.is_empty() {
-                            ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+                            ui.add_space(indent);
                         }
 
                         shared.horizontal_node_label(
@@ -94,9 +96,32 @@ impl TreeListView {
                         );
                     });
                 };
+                let render_omitted_parents = |ui: &mut Ui, shared: &mut WeaveUi, in_body: bool| {
+                    if node.from.len() > 1 {
+                        let indent = if in_body {
+                            indent
+                        } else {
+                            indent + ui.spacing().indent
+                        };
+
+                        for omitted_parent in
+                            node.from.iter().copied().filter(|id| Some(*id) != parent)
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(indent);
+                                shared.horizontal_omitted_node_label(
+                                    omitted_parent,
+                                    ui,
+                                    "Omitted parent",
+                                );
+                            });
+                        }
+                    }
+                };
 
                 if node.to.is_empty() {
                     render_label(ui);
+                    render_omitted_parents(ui, shared, false);
                 } else {
                     let collapsing_response = collapsing
                         .show_header(ui, |ui| {
@@ -133,30 +158,9 @@ impl TreeListView {
                                     indent_level + 1,
                                     Some(node.id),
                                 );
-
-                                if node.from.len() > 1
-                                    && let Some(omitted_parent) = node
-                                        .from
-                                        .iter()
-                                        .copied()
-                                        .find(|candidate| Some(*candidate) != parent)
-                                {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.add_space(
-                                            ui.spacing().icon_width + ui.spacing().icon_spacing,
-                                        );
-                                        shared.horizontal_omitted_node_label(
-                                            omitted_parent,
-                                            ui,
-                                            &if node.from.len() == 2 {
-                                                "1 omitted parent".to_string()
-                                            } else {
-                                                format!("{} omitted parents", node.from.len() - 1)
-                                            },
-                                        );
-                                    });
-                                }
                             }
+
+                            render_omitted_parents(ui, shared, true);
                         });
 
                     if collapsing_response.0.clicked() {
