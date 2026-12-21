@@ -109,7 +109,13 @@ impl TreeListView {
                                         ui.spacing().icon_width + ui.spacing().icon_spacing,
                                     );
                                     shared.horizontal_omitted_node_label(
-                                        node.to.first().copied().unwrap(),
+                                        node.to
+                                            .iter()
+                                            .copied()
+                                            .find(|child| {
+                                                weave.get_primary_parent(child) == Some(node.id)
+                                            })
+                                            .unwrap_or(node.id),
                                         ui,
                                         "\u{E04A} Show more",
                                     );
@@ -183,23 +189,17 @@ impl View<EditorShared> for TreeListView {
                 listing(ui, |ui| {
                     let autoscroll = shared.ui.calculate_autoscroll(ui);
 
-                    let hoisted_root = if let Some(cursor) = shared.ui.cursor
-                        && let Some(cursor_node) = weave.get(&cursor)
-                        && cursor_node
-                            .from
-                            .iter()
-                            .any(|cursor_parent| !weave.roots().contains(cursor_parent))
-                    {
-                        if !cursor_node.to.is_empty() {
-                            weave.get_primary_parent(&cursor)
+                    let hoisted_root = shared.ui.cursor.and_then(|cursor| {
+                        let parent = weave.get_primary_parent(&cursor)?;
+
+                        let target = if weave.get_children(&cursor)?.is_empty() {
+                            weave.get_primary_parent(&parent)?
                         } else {
-                            weave
-                                .get_primary_parent(&cursor)
-                                .and_then(|cursor_parent| weave.get_primary_parent(&cursor_parent))
-                        }
-                    } else {
-                        None
-                    };
+                            parent
+                        };
+
+                        (!weave.roots().contains(&target)).then_some(target)
+                    });
 
                     if weave.roots().is_empty() {
                         ui.horizontal_wrapped(|ui| {

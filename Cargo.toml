@@ -75,6 +75,7 @@ egui_tiles = "0.19.0"
 egui-notify = { git = "https://github.com/LaVashikk/egui-notify-38.git", rev = "7f6ef8939c7ba1391d70b3ca34c53108b50bcd17" }
 tokio = { version = "1.55.0", features = [
 	"full",
+	"parking_lot",
 ] }
 futures = "0.3.34"
 walkdir = "3.1.1"
