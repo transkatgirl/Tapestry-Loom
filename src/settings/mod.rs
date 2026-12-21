@@ -162,6 +162,9 @@ impl Edit<SettingsShared<'_>> for Settings {
         );
 
         #[cfg(debug_assertions)]
-        ui.weak(format!("storage_dir = {:?}", shared.storage_dir));
+        ui.weak(format!(
+            "storage_dir: {}",
+            shared.storage_dir.to_string_lossy()
+        ));
     }
 }
