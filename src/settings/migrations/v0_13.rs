@@ -205,7 +205,7 @@ impl From<ClientConfig> for NewClientConfig {
             request_timeout: Duration::try_from_secs_f32(
                 value.timeout_minutes.clamp(1.0, 480.0) * 60.0,
             )
-            .unwrap_or_default(),
+            .unwrap_or(NewClientConfig::default().request_timeout),
         }
     }
 }
