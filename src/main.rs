@@ -125,7 +125,6 @@ impl App {
                     max: f32::MAX,
                 },
             };
-            style.compact_menu_style = true;
             style.visuals.widgets.noninteractive.corner_radius = CornerRadius::same(2);
             style.visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
             style.visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
@@ -297,6 +296,14 @@ impl eframe::App for App {
         }
     }
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let refresh_rate = ui.input(|input| {
+            input
+                .viewport()
+                .monitor_refresh_rate
+                .filter(|r| *r >= 20.0)
+                .unwrap_or(60.0)
+        });
+
         if ui.input(|input| !input.events.is_empty()) {
             // Always repainting after user interaction drastically simplifies UI logic and might(?) reduce input latency
             ui.request_repaint();
@@ -318,14 +325,19 @@ impl eframe::App for App {
         self.container.behavior.shared.post_ui(ui);
 
         if ui.output(|output| !output.events.is_empty()) {
+            let threshold = Duration::from_secs_f32(0.25 / refresh_rate);
+
             if ui.current_pass_index() == 0 {
                 if self.frame_discarded == 0 {
-                    if self.frame_start.elapsed() <= Duration::from_millis(4) {
+                    if self.frame_start.elapsed() <= threshold {
                         // Discard the frame to allow same-frame feedback (lower input latency)
                         ui.request_discard("UI Interaction");
                         self.frame_discarded = 2;
                     } else {
-                        trace!("frame logic took > 4ms, falling back to request_repaint()");
+                        trace!(
+                            "frame logic took > {}ms, falling back to request_repaint()",
+                            threshold.as_millis()
+                        );
                         ui.request_repaint();
                     }
                 } else {

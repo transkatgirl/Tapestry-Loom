@@ -9,7 +9,7 @@ use eframe::egui::{
     response::Flags,
     vec2,
 };
-use egui_keybind::Keybind;
+use egui_keybind_fork::Keybind;
 use flagset::FlagSet;
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 

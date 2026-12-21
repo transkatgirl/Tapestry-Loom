@@ -1123,6 +1123,7 @@ impl WeaveUi {
                     text: "No text".to_string(),
                     sections: vec![LayoutSection {
                         leading_space: 0.0,
+                        wrap_indent: 0.0,
                         byte_range: ByteIndex(0)..ByteIndex(("No text").len()),
                         format: TextFormat {
                             font_id: notice_font_id,
@@ -1155,6 +1156,7 @@ impl WeaveUi {
                         text: token_text,
                         sections: vec![LayoutSection {
                             leading_space: 0.0,
+                            wrap_indent: 0.0,
                             byte_range: Range {
                                 start: ByteIndex(0),
                                 end: ByteIndex(token_text_length),
@@ -1191,6 +1193,7 @@ impl WeaveUi {
 
                         sections.push(LayoutSection {
                             leading_space: 0.0,
+                            wrap_indent: 0.0,
                             byte_range: Range {
                                 start: ByteIndex(text.floor_char_boundary(offset)),
                                 end: ByteIndex(text.floor_char_boundary(offset + token_length)),
@@ -1224,6 +1227,7 @@ impl WeaveUi {
                         text,
                         sections: vec![LayoutSection {
                             leading_space: 0.0,
+                            wrap_indent: 0.0,
                             byte_range: ByteIndex(0)..ByteIndex(text_length),
                             format: TextFormat {
                                 font_id,

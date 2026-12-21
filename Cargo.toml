@@ -28,7 +28,7 @@ system-fonts = [
 tapestry-weave = { path = "tapestry-weave", features = [
 	"v0",
 ], default-features = false }
-eframe = { version = "0.37.0", features = [
+eframe = { version = "0.38.1", features = [
 	"accesskit",
 	#"web_screen_reader",
 	"clipboard",
@@ -38,7 +38,7 @@ eframe = { version = "0.37.0", features = [
 	"wgpu",
 	"x11",
 ], default-features = false }
-env_logger = { version = "0.11.11", features = [
+env_logger = { version = "0.11.13", features = [
 	"auto-color",
 	"humantime",
 ] }
@@ -46,7 +46,7 @@ log = { version = "0.4.35", features = [
 	"release_max_level_debug",
 ] }
 mimalloc = "0.1.52"
-serde = { version = "1.0.229", features = [
+serde = { version = "1.0.230", features = [
 	"derive",
 	"rc",
 ] }
@@ -70,25 +70,25 @@ reqwest = { version = "0.13.5", features = [
 parking_lot = { version = "0.13.0", features = [
 	"serde",
 ] }
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 dirs-next = "2.0.0"
-egui_tiles = "0.18.0"
-egui-notify = "0.24.0"
-tokio = { version = "1.54.1", features = [
+egui_tiles = "0.19.0"
+egui-notify = { git = "https://github.com/LaVashikk/egui-notify-38.git", rev = "7f6ef8939c7ba1391d70b3ca34c53108b50bcd17" }
+tokio = { version = "1.55.0", features = [
 	"full",
 ] }
 futures = "0.3.34"
-walkdir = "2.5.0"
-unicode-segmentation = "1.13.3"
-trash = "5.3.0"
-ctrlc = "3.5.2"
-egui-keybind = { git = "https://github.com/transkatgirl/egui-keybind.git", rev = "fd814f1926ffcb9d7b2ae3cad7fae11d3edf1d64", features = [
+walkdir = "3.1.1"
+unicode-segmentation = "1.14.0"
+trash = "5.4.2"
+ctrlc = "3.5.4"
+egui-keybind-fork = { git = "https://github.com/transkatgirl/egui-keybind.git", rev = "e53989c1920536f4c8b1b06dc3b75ddec0206b00", features = [
 	"serde",
 ] }
 flagset = { version = "0.4.7", features = [
 	"std",
 ] }
-bytes = "1.12.1"
+bytes = "1.12.2"
 ml-distance = "1.0.1"
 elkai-rs = "0.1.7"
 base64 = "0.23.1"

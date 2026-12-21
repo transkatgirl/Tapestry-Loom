@@ -26,7 +26,7 @@ rkyv = { version = "0.8.18", features = [
 	"pointer_width_32",
 	"indexmap-2",
 ] }
-serde = { version = "1.0.229", features = [
+serde = { version = "1.0.230", features = [
 	"derive",
 	"rc",
 ] }
@@ -42,21 +42,21 @@ nanorand = { version = "0.8.0", features = [
 	"wyrand",
 	"getrandom",
 ], default-features = false }
-serde_json = { version = "1.0.151", features = [
+serde_json = { version = "1.0.157", features = [
 	"preserve_order",
 	"float_roundtrip",
 	"arbitrary_precision",
 ] }
 base64 = "0.23.1"
 base64-serde = "0.8.0"
-similar = "3.2.0"
-unicode-segmentation = "1.13.3"
+similar = "3.3.0"
+unicode-segmentation = "1.14.0"
 
 # v0
 ulid = { version = "3.0.0", features = [
 	"serde",
 ], optional = true }
-chrono = { version = "0.4.45", features = [
+chrono = { version = "0.4.46", features = [
 	"alloc",
 	"std",
 ], default-features = false, optional = true }

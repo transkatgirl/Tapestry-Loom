@@ -221,6 +221,7 @@ impl TextEditView {
 
             sections.push(LayoutSection {
                 leading_space: 0.0,
+                wrap_indent: 0.0,
                 byte_range: ByteIndex(start)..ByteIndex(snippet.end),
                 format,
             });

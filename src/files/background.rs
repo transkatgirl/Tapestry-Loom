@@ -1,8 +1,7 @@
 use std::{
     collections::{HashSet, VecDeque},
     ffi::OsString,
-    fs::{self, FileType},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::{Arc, atomic},
 };
@@ -13,7 +12,7 @@ use parking_lot::Mutex;
 use tapestry_weave::universal_weave::indexmap::IndexMap;
 use tokio::task::{self, JoinHandle};
 use ulid::Ulid;
-use walkdir::WalkDir;
+use walkdir::{FileType, WalkDir};
 
 use crate::{
     AppShared,
