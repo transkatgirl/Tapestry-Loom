@@ -10,6 +10,9 @@ use ulid::Ulid;
 
 pub mod format;
 
+// TODO: Update to tokenizers 1.0
+// Currently stuck on missing offsets API
+
 use crate::inference::{
     PromptSegment,
     shared::InferenceCache,
