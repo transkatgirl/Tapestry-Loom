@@ -24,7 +24,7 @@ system-fonts = [
 #	"eframe/inspection",
 #]
 
-[dependencies] # TODO: Cleanup & update dependencies
+[dependencies]
 tapestry-weave = { path = "tapestry-weave", features = [
 	"v0",
 ], default-features = false }
@@ -58,7 +58,6 @@ serde_json = { version = "1.0.157", features = [
 ron = { version = "0.12.3", features = [
 	"indexmap",
 	"integer128",
-	"unicode-segmentation",
 ] }
 reqwest = { version = "0.13.5", features = [
 	"json",
@@ -79,7 +78,6 @@ tokio = { version = "1.55.0", features = [
 ] }
 futures = "0.3.34"
 walkdir = "3.1.1"
-unicode-segmentation = "1.14.0"
 trash = "5.4.2"
 ctrlc = "3.5.4"
 egui-keybind-fork = { git = "https://github.com/transkatgirl/egui-keybind.git", rev = "e53989c1920536f4c8b1b06dc3b75ddec0206b00", features = [
@@ -88,7 +86,6 @@ egui-keybind-fork = { git = "https://github.com/transkatgirl/egui-keybind.git", 
 flagset = { version = "0.4.7", features = [
 	"std",
 ] }
-bytes = "1.12.2"
 ml-distance = "1.0.1"
 elkai-rs = "0.1.7"
 base64 = "0.23.1"

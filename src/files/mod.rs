@@ -9,11 +9,11 @@ use std::{
 };
 
 use eframe::egui::{
-    Align, Button, Context, Id, Key, Layout, Modal, OutputCommand, Panel, PointerButton, RichText,
-    ScrollArea, Sense, Sides, Spinner, TextStyle, Ui, UiBuilder, UiKind, UiStackInfo, WidgetText,
+    Align, Button, Color32, Context, FontFamily, FontId, Id, Key, Layout, Modal, OutputCommand,
+    Panel, PointerButton, RichText, ScrollArea, Sense, Sides, Spinner, TextStyle, Ui, UiBuilder,
+    UiKind, UiStackInfo, WidgetText,
 };
 use tapestry_weave::{TapestryWeave, weave::FILE_EXTENSION};
-use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     AppShared,
@@ -210,44 +210,42 @@ impl FileManager {
         global_context_menu(&mut self.modal, &mut self.background, shared, ui);
     }
     fn file_listing(&mut self, shared: &mut AppShared, ui: &mut Ui, range: Range<usize>) {
-        let text_style = TextStyle::Monospace;
-        let ch = ui.fonts_mut(|f| f.glyph_width(&text_style.resolve(ui.style()), ' '));
+        let font_id = FontId::new(
+            TextStyle::Button.resolve(ui.style()).size,
+            FontFamily::Name("MonospaceUI".into()),
+        );
         let file_extension = OsString::from(FILE_EXTENSION);
+        let dot_width = ui
+            .painter()
+            .layout_no_wrap(".".to_string(), font_id.clone(), Color32::PLACEHOLDER)
+            .size()
+            .x;
 
         for (path, item_type) in &self.displayed[range] {
             let item_type = *item_type;
             let abbreviated_path = abbreviate_path(&shared.settings.documents.location, path);
 
-            let (padding, label) = if let Some(parent) = abbreviated_path.parent()
-                && let Ok(without_prefix) = abbreviated_path.strip_prefix(parent)
+            let (mut spacing, label) = if let Some(parent) = abbreviated_path.parent()
+                && !parent.is_empty()
+                && let Some(filename) = abbreviated_path.file_name()
+                && path.parent().is_some_and(|p| self.opened.contains(p))
             {
-                let parent_length: usize =
-                    UnicodeSegmentation::graphemes(parent.to_string_lossy().as_ref(), true)
-                        .map(|_| 1)
-                        .sum();
-
-                if parent_length > 0
-                    && path
-                        .parent()
-                        .map(|parent| self.opened.contains(parent))
-                        .unwrap_or_default()
-                {
-                    (
-                        parent_length - 1,
-                        Cow::Owned(
-                            [
-                                ".",
-                                MAIN_SEPARATOR_STR,
-                                without_prefix.to_string_lossy().as_ref(),
-                            ]
-                            .concat(),
-                        ),
+                let parent_length = ui
+                    .painter()
+                    .layout_no_wrap(
+                        parent.to_string_lossy().into_owned(),
+                        font_id.clone(),
+                        Color32::PLACEHOLDER,
                     )
-                } else {
-                    (0, abbreviated_path.to_string_lossy())
-                }
+                    .size()
+                    .x;
+
+                (
+                    (parent_length - dot_width).max(0.0),
+                    Cow::Owned([".", MAIN_SEPARATOR_STR, &filename.to_string_lossy()].concat()),
+                )
             } else {
-                (0, abbreviated_path.to_string_lossy())
+                (0.0, abbreviated_path.to_string_lossy())
             };
 
             let (icon, suffix) = match item_type {
@@ -255,8 +253,6 @@ impl FileManager {
                 FileType::File => ("\u{E0C0}", ""),
                 FileType::Other => ("\u{E851}", ""),
             };
-
-            let mut spacing = ch * padding as f32;
 
             let menu_spacing = if spacing >= ui.spacing().menu_spacing {
                 spacing -= ui.spacing().menu_spacing;

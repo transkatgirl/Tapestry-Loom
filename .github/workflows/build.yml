@@ -21,10 +21,10 @@ jobs:
                     - os: macos-latest
                       artifact: tapestry-loom.zip
                       asset_name: tapestry-loom-macos-aarch64.zip
-                    - os: ubuntu-24.04
+                    - os: ubuntu-26.04
                       artifact: tapestry-loom.tar.xz
                       asset_name: tapestry-loom-linux-x86_64.tar.xz
-                    - os: ubuntu-24.04-arm
+                    - os: ubuntu-26.04-arm
                       artifact: tapestry-loom.tar.xz
                       asset_name: tapestry-loom-linux-aarch64.tar.xz
         steps:
@@ -39,8 +39,6 @@ jobs:
                   sudo apt -y install pkg-config libssl-dev libfreetype6-dev libfontconfig1-dev
             - name: Install latest Rust toolchain
               uses: actions-rust-lang/setup-rust-toolchain@v1
-            #- name: Rust Cache
-            #  uses: Swatinem/rust-cache@v2.8.2
             - name: Build
               run: |
                   cargo build --release --features donation-link --locked

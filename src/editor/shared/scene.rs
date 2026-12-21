@@ -53,6 +53,7 @@ impl Axes {
 pub enum SceneItem {
     Edge {
         from: ShortId,
+        #[allow(dead_code)]
         to: ShortId,
         active: bool,
         segments: ArrayVec<[[Pos2; 4]; 5]>,
@@ -215,6 +216,7 @@ impl SceneCamera {
 
         response
     }
+    #[allow(clippy::too_many_arguments)]
     fn resolve(
         &self,
         outer: Vec2,
