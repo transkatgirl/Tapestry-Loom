@@ -54,7 +54,7 @@ pub struct Shortcuts {
 #[derive(Serialize, Deserialize, Default, Debug)]
 pub struct GlobalShortcutSettings {
     #[serde(default)]
-    save: Option<KeyboardShortcut>,
+    pub save: Option<KeyboardShortcut>,
 }
 
 impl GlobalShortcutSettings {

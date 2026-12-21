@@ -30,7 +30,7 @@ mod attachments;
 mod openai;
 mod parameters;
 mod seriate;
-mod settings;
+pub mod settings;
 mod shared;
 mod tokenizer;
 

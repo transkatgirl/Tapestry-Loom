@@ -126,15 +126,15 @@ impl Edit<SettingsShared<'_>> for InferenceEngineSettings {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct ClientConfig {
-    accept_invalid_tls: bool,
-    timeout_minutes: f32,
+    pub accept_invalid_tls: bool,
+    pub request_timeout: Duration,
 }
 
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
             accept_invalid_tls: false,
-            timeout_minutes: 10.0,
+            request_timeout: Duration::from_secs(600),
         }
     }
 }
@@ -148,30 +148,36 @@ impl ClientConfig {
         };
         ui.checkbox(&mut self.accept_invalid_tls, accept_invalid_tls_label)
             .on_hover_text("Controls if TLS certificates are validated.\n\nYou should keep this setting disabled unless you know what you're doing, as accepting invalid certificates makes Man-In-The-Middle attacks trivial.");
-        ui.add(
-            Slider::new(&mut self.timeout_minutes, 1.0..=1440.0)
-                .logarithmic(true)
-                .text("Request timeout")
-                .suffix(" minutes"),
-        ).on_hover_text("The maximum length of time to wait for a HTTP request to finish. Requests exceeding this duration will be dropped.");
+
+        let mut timeout = self.request_timeout.as_secs_f64() / 60.0;
+
+        if ui.add(
+                Slider::new(&mut timeout, 1.0..=480.0)
+                    .logarithmic(true)
+                    .text("Request timeout")
+                    .suffix(" minutes"),
+            )
+            .on_hover_text("The maximum length of time to wait for a HTTP request to finish. Requests exceeding this duration will be dropped.")
+            .changed()
+        {
+            self.request_timeout = Duration::from_secs_f64(timeout * 60.0);
+        }
     }
     pub fn build(&self) -> Result<Client, anyhow::Error> {
         Ok(ClientBuilder::new()
             .connect_timeout(Duration::from_secs(15))
             .danger_accept_invalid_certs(self.accept_invalid_tls)
             .danger_accept_invalid_hostnames(self.accept_invalid_tls)
-            .timeout(Duration::try_from_secs_f32(self.timeout_minutes * 60.0)?)
+            .timeout(self.request_timeout)
             .build()?)
     }
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct InferenceModel {
-    label: String,
-    color: Option<Color32>,
+    pub label: String,
+    pub color: Option<Color32>,
     pub endpoint: EndpointConfig,
-
-    #[serde(default = "Ulid::generate")]
     pub identifier: Ulid,
 }
 

@@ -13,91 +13,91 @@ use crate::{
 #[derive(Serialize, Deserialize, Debug)]
 pub struct ShortcutSettings {
     #[serde(default)]
-    generate_at_cursor: Option<KeyboardShortcut>,
+    pub generate_at_cursor: Option<KeyboardShortcut>,
     #[serde(default)]
-    apply_text_changes: Option<KeyboardShortcut>,
+    pub apply_text_changes: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_node_active: Option<KeyboardShortcut>,
+    pub toggle_node_active: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_node_bookmarked: Option<KeyboardShortcut>,
+    pub toggle_node_bookmarked: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    add_child: Option<KeyboardShortcut>,
+    pub add_child: Option<KeyboardShortcut>,
     #[serde(default)]
-    add_sibling: Option<KeyboardShortcut>,
+    pub add_sibling: Option<KeyboardShortcut>,
     #[serde(default)]
-    delete_current: Option<KeyboardShortcut>,
+    pub delete_current: Option<KeyboardShortcut>,
     #[serde(default)]
-    delete_children: Option<KeyboardShortcut>,
+    pub delete_children: Option<KeyboardShortcut>,
     #[serde(default)]
-    delete_siblings: Option<KeyboardShortcut>,
+    pub delete_siblings: Option<KeyboardShortcut>,
     #[serde(default)]
-    delete_siblings_and_current: Option<KeyboardShortcut>,
+    pub delete_siblings_and_current: Option<KeyboardShortcut>,
     #[serde(default)]
-    merge_with_parent: Option<KeyboardShortcut>,
+    pub merge_with_parent: Option<KeyboardShortcut>,
     #[serde(default)]
-    split_at_cursor: Option<KeyboardShortcut>,
+    pub split_at_cursor: Option<KeyboardShortcut>,
     #[serde(default)]
-    activate_hovered: Option<KeyboardShortcut>,
+    pub activate_hovered: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    move_to_parent: Option<KeyboardShortcut>,
+    pub move_to_parent: Option<KeyboardShortcut>,
     #[serde(default)]
-    move_to_child: Option<KeyboardShortcut>,
+    pub move_to_child: Option<KeyboardShortcut>,
     #[serde(default)]
-    move_to_previous_sibling: Option<KeyboardShortcut>,
+    pub move_to_previous_sibling: Option<KeyboardShortcut>,
     #[serde(default)]
-    move_to_next_sibling: Option<KeyboardShortcut>,
+    pub move_to_next_sibling: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    reset_parameters: Option<KeyboardShortcut>,
+    pub reset_parameters: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_1: Option<KeyboardShortcut>,
+    pub parameter_preset_1: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_2: Option<KeyboardShortcut>,
+    pub parameter_preset_2: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_3: Option<KeyboardShortcut>,
+    pub parameter_preset_3: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_4: Option<KeyboardShortcut>,
+    pub parameter_preset_4: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_5: Option<KeyboardShortcut>,
+    pub parameter_preset_5: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_6: Option<KeyboardShortcut>,
+    pub parameter_preset_6: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_7: Option<KeyboardShortcut>,
+    pub parameter_preset_7: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_8: Option<KeyboardShortcut>,
+    pub parameter_preset_8: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_9: Option<KeyboardShortcut>,
+    pub parameter_preset_9: Option<KeyboardShortcut>,
     #[serde(default)]
-    parameter_preset_10: Option<KeyboardShortcut>,
+    pub parameter_preset_10: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_colors: Option<KeyboardShortcut>,
+    pub toggle_colors: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_color_override: Option<KeyboardShortcut>,
+    pub toggle_color_override: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_probabilities: Option<KeyboardShortcut>,
+    pub toggle_probabilities: Option<KeyboardShortcut>,
     #[serde(default)]
-    toggle_automatic_scrolling: Option<KeyboardShortcut>,
+    pub toggle_automatic_scrolling: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    toggle_node_collapsed: Option<KeyboardShortcut>,
+    pub toggle_node_collapsed: Option<KeyboardShortcut>,
     #[serde(default)]
-    collapse_all_visible_inactive: Option<KeyboardShortcut>,
+    pub collapse_all_visible_inactive: Option<KeyboardShortcut>,
     #[serde(default)]
-    collapse_children: Option<KeyboardShortcut>,
+    pub collapse_children: Option<KeyboardShortcut>,
     #[serde(default)]
-    expand_all_visible: Option<KeyboardShortcut>,
+    pub expand_all_visible: Option<KeyboardShortcut>,
     #[serde(default)]
-    expand_children: Option<KeyboardShortcut>,
+    pub expand_children: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    fit_to_cursor: Option<KeyboardShortcut>,
+    pub fit_to_cursor: Option<KeyboardShortcut>,
     #[serde(default)]
-    fit_to_weave: Option<KeyboardShortcut>,
+    pub fit_to_weave: Option<KeyboardShortcut>,
 
     #[serde(default)]
-    close_focused_tab: Option<KeyboardShortcut>,
+    pub close_focused_tab: Option<KeyboardShortcut>,
 }
 
 impl Default for ShortcutSettings {

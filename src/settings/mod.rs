@@ -4,6 +4,7 @@ use eframe::egui::{Context, Frame, ScrollArea, Ui, WidgetText};
 #[cfg(feature = "donation-link")]
 use eframe::egui::{Layout, OpenUrl, Sides};
 use egui_notify::{Toast, Toasts};
+use log::debug;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
@@ -104,16 +105,12 @@ pub struct Settings {
 
 impl Settings {
     pub fn deserialize(data: &str) -> ron::error::SpannedResult<Self> {
-        match ron::from_str(data) {
-            Ok(output) => Ok(output),
-            Err(error) => {
-                if let Ok(output) = try_legacy_formats(data) {
-                    Ok(output)
-                } else {
-                    Err(error)
-                }
-            }
+        if let Ok(output) = try_legacy_formats(data) {
+            debug!("Migrated settings from older format");
+            return Ok(output);
         }
+
+        ron::from_str(data)
     }
     pub fn serialize(&self) -> ron::error::Result<String> {
         ron::to_string(self)
