@@ -9,12 +9,13 @@ use std::{
 };
 
 use eframe::{
-    CreationContext, NativeOptions,
+    CreationContext, NativeOptions, SurfaceConfig, WgpuConfiguration,
     egui::{
         self, CentralPanel, Context, CornerRadius, FontData, FontFamily, FontInsert, FontPriority,
         IconData, Id, InsertFontFamily, Memory, Rangef, Ui, ViewportBuilder, ViewportCommand,
         WidgetText, style::ScrollAnimation,
     },
+    wgpu::PresentMode,
 };
 use egui_notify::{Toast, Toasts};
 use egui_tiles::{Tiles, Tree};
@@ -71,6 +72,10 @@ fn main() -> Result<(), anyhow::Error> {
             system_font_fallback: true,
             #[cfg(not(feature = "system-fonts"))]
             system_font_fallback: false,
+            wgpu_options: WgpuConfiguration::default().with_surface_config(SurfaceConfig {
+                present_mode: PresentMode::AutoNoVsync,
+                desired_maximum_frame_latency: Some(1),
+            }),
             ..Default::default()
         },
         Box::new(|cc| {
