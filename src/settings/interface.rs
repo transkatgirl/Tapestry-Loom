@@ -18,14 +18,10 @@ impl Default for InterfaceSettings {
     fn default() -> Self {
         Self {
             theme: ThemePreference::default(),
-            scale: default_scale(),
+            scale: 1.25,
             editor: EditorInterfaceSettings::default(),
         }
     }
-}
-
-fn default_scale() -> f32 {
-    1.25
 }
 
 impl InterfaceSettings {

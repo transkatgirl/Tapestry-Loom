@@ -166,9 +166,17 @@ fn parse_item(mut json: Map<String, Value>) -> Option<ResponseItem> {
         role,
         finish_reason,
         contents: if let Some(Value::Object(logprobs)) = json.remove("logprobs")
-            && let Some(parsed_logprobs) = parse_item_logprobs(logprobs, &mut json)
+            && let Some(mut parsed_logprobs) = parse_item_logprobs(logprobs, &mut json)
             && !parsed_logprobs.is_empty()
         {
+            parsed_logprobs.iter_mut().for_each(|token| {
+                if token.counterfactual.len() > 255 {
+                    token.entropy =
+                        CounterfactualToken::calculate_entropy(token.counterfactual.iter())
+                            .map(|e| e as f32)
+                }
+            });
+
             InnerNodeContent::Tokens(parsed_logprobs)
         } else {
             InnerNodeContent::Snippet(text?.into_bytes())
