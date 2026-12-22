@@ -462,21 +462,24 @@ impl AppShared {
 
         self.toasts.show(ui);
     }
-    fn post_ui(&mut self, _ctx: &Context) {
-        if let Some(path) = &self.queued_preload_document
-            && !self.open_documents.contains(path)
-        {
-            if let Some((preloaded, _)) = &mut self.preloaded_document {
-                if preloaded != path {
-                    self.preloaded_document =
-                        Some((path.clone(), EditorPreloadHandle::new(path.clone(), self)));
-                }
-            } else {
+    fn post_ui(&mut self, ctx: &Context) {
+        if let Some(path) = self.queued_preload_document.take() {
+            if !self.open_documents.contains(&path)
+                && self
+                    .preloaded_document
+                    .as_ref()
+                    .is_none_or(|(preloaded, _)| *preloaded != path)
+            {
                 self.preloaded_document =
-                    Some((path.clone(), EditorPreloadHandle::new(path.clone(), self)));
+                    Some((path.clone(), EditorPreloadHandle::new(path, self)));
             }
+        } else if let Some((preloaded, _)) = &self.preloaded_document
+            && !self.load_document_queue.contains(preloaded)
+            && !ctx.input(|input| input.pointer.primary_down())
+        {
+            debug!("Discarding preload of {:?}", preloaded);
+            self.preloaded_document = None;
         }
-        self.queued_preload_document = None;
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if self.shortcuts.global.contains(GlobalShortcuts::Save) {

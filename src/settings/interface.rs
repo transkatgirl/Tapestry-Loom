@@ -1,4 +1,4 @@
-use eframe::egui::{ComboBox, Context, Slider, SliderClamping, TextStyle, ThemePreference, Ui};
+use eframe::egui::{ComboBox, Context, Slider, TextStyle, ThemePreference, Ui};
 use serde::{Deserialize, Serialize};
 
 use crate::{
