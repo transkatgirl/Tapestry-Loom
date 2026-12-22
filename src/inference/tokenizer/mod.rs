@@ -11,7 +11,7 @@ use ulid::Ulid;
 pub mod format;
 
 // TODO: Update to tokenizers 1.0
-// Currently stuck on missing offsets API
+// Currently stuck on missing offsets API (See https://huggingface.co/docs/tokenizers/main/en/roadmap)
 
 use crate::inference::{
     PromptSegment,

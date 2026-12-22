@@ -23,6 +23,7 @@ Changes:
 	- Overhauled editor subviews
 	- Various UI/UX tweaks
 - Improved node & token modification tracking
+- Improved text rendering & font loading
 - Reduced interaction latency
 - Fixed generation bugs
 - Fixed seriation bugs

@@ -205,6 +205,8 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Metadata, "Metadata");
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Contents, "Contents");
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Seriation, "Seriation");
-            });
+            })
+            .response
+            .on_hover_text("Changes how generated nodes are sorted.");
     }
 }

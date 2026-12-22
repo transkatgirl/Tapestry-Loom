@@ -1235,9 +1235,9 @@ pub struct Model {
 impl Model {
     /// Corrects empty or malformed fields
     pub fn normalize(&mut self) {
-        /*if self.label.is_empty() {
+        if self.label.is_empty() {
             self.label = UNKNOWN_MODEL_LABEL.to_string();
-        }*/
+        }
 
         if self.color.as_ref().is_some_and(|color| color.is_empty()) {
             self.color = None;
