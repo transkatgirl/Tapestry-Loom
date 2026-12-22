@@ -233,24 +233,23 @@ impl WeaveUi {
             if shortcuts.contains(Shortcuts::GenerateAtCursor) {
                 let (parent, child) = match self.selection.clone() {
                     Some(selection) => {
-                        let parent = self.split_at_caret(weave, selection.start);
-
-                        let child = if selection.is_empty() {
-                            None
+                        if selection.is_empty() {
+                            (self.split_at_caret(weave, selection.start), None)
                         } else {
-                            let last = self.split_at_caret(weave, selection.end);
+                            let parent = self.split_at_caret_tokenized(weave, selection.start);
+                            let last = self.split_at_caret_tokenized(weave, selection.end);
 
                             let path = weave.active_path_vec();
 
-                            match last {
+                            let child = match last {
                                 Some(last) => path.iter().position(|id| *id == last),
                                 None => Some(path.len()),
                             }
                             .and_then(|index| index.checked_sub(1))
-                            .map(|index| path[index])
-                        };
+                            .map(|index| path[index]);
 
-                        (parent, child)
+                            (parent, child)
+                        }
                     }
                     None => (Some(cursor), None),
                 };
@@ -592,6 +591,21 @@ impl WeaveUi {
         }
 
         before
+    }
+    fn split_at_caret_tokenized(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        caret: usize,
+    ) -> Option<ShortId> {
+        match weave.split_at_tokenized(caret, || self.rng.generate()) {
+            Some((_, right)) => {
+                self.cursor = weave
+                    .get_parents(&right)
+                    .and_then(|parents| parents.first().copied());
+                self.cursor
+            }
+            None => self.split_at_caret(weave, caret),
+        }
     }
     pub fn calculate_autoscroll(&mut self, ui: &mut Ui) -> Option<AutoscrollData> {
         if !self.settings.auto_scroll {
