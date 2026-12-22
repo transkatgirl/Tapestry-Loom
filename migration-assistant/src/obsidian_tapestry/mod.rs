@@ -4,6 +4,7 @@ use std::{
     borrow::Cow,
     cmp::Ordering,
     collections::{HashMap, HashSet},
+    fmt,
     hash::BuildHasherDefault,
     num::NonZeroU128,
 };
@@ -12,7 +13,10 @@ use base64::prelude::*;
 use boa_engine::{Context, JsString, Source, js_string, property::Attribute};
 use frontmatter::{Yaml, parse_and_find_content};
 use miniz_oxide::inflate::decompress_to_vec_zlib;
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, SeqAccess, Visitor},
+};
 use serde_json::Value;
 use stacksafe::stacksafe;
 use tapestry_weave::{
@@ -268,11 +272,57 @@ struct LegacyDocumentNode {
     parameters: Option<MetadataMap>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Debug, Clone)]
 #[serde(untagged)]
 enum LegacyNodeContent {
     Snippet(String),
     Tokens(Vec<(f64, String)>),
+}
+
+impl<'de> Deserialize<'de> for LegacyNodeContent {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(LegacyNodeContentVisitor)
+    }
+}
+
+struct LegacyNodeContentVisitor;
+
+impl<'de> Visitor<'de> for LegacyNodeContentVisitor {
+    type Value = LegacyNodeContent;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a string or a list of [probability, token] pairs")
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(LegacyNodeContent::Snippet(value.to_string()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(LegacyNodeContent::Snippet(value))
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut tokens = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+
+        while let Some(token) = seq.next_element::<(f64, String)>()? {
+            tokens.push(token);
+        }
+
+        Ok(LegacyNodeContent::Tokens(tokens))
+    }
 }
 
 fn sort_node_list(nodes: &mut Vec<&LegacyDocumentNode>) {
