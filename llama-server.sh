@@ -10,4 +10,4 @@ fi
 "$LLAMA_SERVER" --port $PORT \
 	--models-dir $MODEL_DIRECTORY --sleep-idle-seconds 1200 \
 	--fit on --fit-target 8192 --models-max 1 \
-	--temp 1 --top-k 0 --top-p 1 --min-p 0
+	--temp 1.0 --top-k 0 --top-p 1.0 --min-p 0.0 --typical 1.0 --top-nsigma -1 --xtc-probability 0 --repeat-penalty 1.0 --presence-penalty 0 --frequency-penalty 0 --dry-multiplier 0 --dynatemp-range 0 --mirostat 0 --adaptive-target -1

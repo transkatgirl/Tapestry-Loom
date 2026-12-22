@@ -347,7 +347,7 @@ impl TextEditView {
             let [start, end] = cursor_range.sorted_cursors().map(to_byte_index);
 
             self.last_text_cursor = Some(cursor_range);
-            self.selection = Some(start..end);
+            self.selection = Some(if start <= end { start..end } else { end..start });
 
             let within_cursor = weave_ui
                 .cursor
