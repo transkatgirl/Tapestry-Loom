@@ -27,9 +27,28 @@ Changes:
 - Reduced interaction latency
 - Fixed generation bugs
 - Fixed seriation bugs
+- Fixed UI bugs
 - Fixed `migration-assistant` bugs
 	- **It is strongly recommended that you re-run `migration-assistant` on any migrated weaves.**
 - Updated `migration-assistant`
 - Updated dependencies
 
 TODO: Finish changelog
+
+## TODOs
+- Add document context menu
+- Activate duplicates whenever original node was active
+- Deduplicate editor diffs
+
+### Post v0.14.0
+- Test screen reader support
+- Test egui MCP support
+- Add llama.cpp-based inference engine
+- Highlight hovered node path
+	- Update textedit subview to show hover path
+- Add next tab / previous tab shortcuts with https://github.com/rerun-io/egui_crates/pull/159
+- Add setting to auto-apply textedit diff
+- Add within-document search
+- **Extensively review requested features list and update roadmap**
+- Extensively review code comments and update roadmap
+- Review newly released looms for inspiration
