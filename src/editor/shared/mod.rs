@@ -153,7 +153,9 @@ impl EditorShared {
                         }
                         Err(error) => {
                             shared.toasts.error(error);
-                            self.clear_path(shared);
+                            self.prepare_for_close(shared);
+                            force_close();
+                            return;
                         }
                     }
                 } else {
@@ -239,6 +241,7 @@ impl EditorShared {
                             if (ui.button("Save").clicked()
                                 || ui.input(|input| input.key_pressed(Key::Enter)))
                                 && !path.is_empty()
+                                && let Some(weave) = &self.weave
                             {
                                 let mut new_path = shared.settings.documents.location.join(path);
                                 if new_path.extension().is_none() {
@@ -252,7 +255,7 @@ impl EditorShared {
                                     self.disk_task = DiskTask::write(
                                         new_path.clone(),
                                         self.disk_task_data.clone(),
-                                        self.weave.as_ref().unwrap().as_weave(),
+                                        weave.as_weave(),
                                     );
                                     self.path = Some(new_path.clone());
 
@@ -335,7 +338,7 @@ impl EditorShared {
                                 };
                             });
                         }
-                    } else if ui.button("Save as...").clicked() {
+                    } else if self.weave.is_some() && ui.button("Save as...").clicked() {
                         self.modal = EditorModal::SaveAs(["Untitled.", FILE_EXTENSION].concat());
                     }
                 });

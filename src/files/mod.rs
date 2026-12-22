@@ -224,6 +224,10 @@ impl FileManager {
         for (path, item_type) in &self.displayed[range] {
             let item_type = *item_type;
             let abbreviated_path = abbreviate_path(&shared.settings.documents.location, path);
+            let in_use = shared
+                .open_documents
+                .iter()
+                .any(|document| document.starts_with(path));
 
             let (mut spacing, label) = if let Some(parent) = abbreviated_path.parent()
                 && !parent.is_empty()
@@ -348,27 +352,29 @@ impl FileManager {
                                             });
                                         };
 
-                                        ui.separator();
+                                        if !in_use {
+                                            ui.separator();
 
-                                        if item_type != FileType::Other
-                                            && ui.button("Duplicate item").clicked()
-                                        {
-                                            self.modal = FileModal::Copy(
-                                                path.clone(),
-                                                abbreviated_path.to_string_lossy().to_string(),
-                                            );
+                                            if item_type != FileType::Other
+                                                && ui.button("Duplicate item").clicked()
+                                            {
+                                                self.modal = FileModal::Copy(
+                                                    path.clone(),
+                                                    abbreviated_path.to_string_lossy().to_string(),
+                                                );
+                                            }
+
+                                            if ui.button("Rename item").clicked() {
+                                                self.modal = FileModal::Rename(
+                                                    path.clone(),
+                                                    abbreviated_path.to_string_lossy().to_string(),
+                                                );
+                                            };
+
+                                            if ui.button("Delete item").clicked() {
+                                                self.modal = FileModal::Delete(path.clone());
+                                            };
                                         }
-
-                                        if ui.button("Rename item").clicked() {
-                                            self.modal = FileModal::Rename(
-                                                path.clone(),
-                                                abbreviated_path.to_string_lossy().to_string(),
-                                            );
-                                        };
-
-                                        if ui.button("Delete item").clicked() {
-                                            self.modal = FileModal::Delete(path.clone());
-                                        };
                                     });
                                 }
 
@@ -429,30 +435,38 @@ impl FileManager {
                                         }
                                     }
 
-                                    if item_type != FileType::Other
-                                        && ui
-                                            .button("\u{E09E}")
-                                            .on_hover_text("Duplicate item")
+                                    if !in_use {
+                                        if item_type != FileType::Other
+                                            && ui
+                                                .button("\u{E09E}")
+                                                .on_hover_text("Duplicate item")
+                                                .clicked()
+                                        {
+                                            self.modal = FileModal::Copy(
+                                                path.clone(),
+                                                abbreviated_path.to_string_lossy().to_string(),
+                                            );
+                                        };
+
+                                        if ui
+                                            .button("\u{E4F0}")
+                                            .on_hover_text("Rename item")
                                             .clicked()
-                                    {
-                                        self.modal = FileModal::Copy(
-                                            path.clone(),
-                                            abbreviated_path.to_string_lossy().to_string(),
-                                        );
-                                    };
+                                        {
+                                            self.modal = FileModal::Rename(
+                                                path.clone(),
+                                                abbreviated_path.to_string_lossy().to_string(),
+                                            );
+                                        };
 
-                                    if ui.button("\u{E4F0}").on_hover_text("Rename item").clicked()
-                                    {
-                                        self.modal = FileModal::Rename(
-                                            path.clone(),
-                                            abbreviated_path.to_string_lossy().to_string(),
-                                        );
-                                    };
-
-                                    if ui.button("\u{E18E}").on_hover_text("Delete item").clicked()
-                                    {
-                                        self.modal = FileModal::Delete(path.clone());
-                                    };
+                                        if ui
+                                            .button("\u{E18E}")
+                                            .on_hover_text("Delete item")
+                                            .clicked()
+                                        {
+                                            self.modal = FileModal::Delete(path.clone());
+                                        };
+                                    }
                                 }
 
                                 ui.add_space(ui.spacing().menu_spacing);
@@ -627,8 +641,11 @@ impl FileModal {
                                         .join(PathBuf::from(to.clone()));
 
                                     if from != &to
-                                        && !shared.open_documents.contains(from)
                                         && !shared.open_documents.contains(&to)
+                                        && !shared
+                                            .open_documents
+                                            .iter()
+                                            .any(|document| document.starts_with(&from))
                                         && !background.likely_exists(&to)
                                     {
                                         background.rename_item(shared, from.clone(), to);
@@ -667,8 +684,11 @@ impl FileModal {
                                         .join(PathBuf::from(to.clone()));
 
                                     if from != &to
-                                        && !shared.open_documents.contains(from)
                                         && !shared.open_documents.contains(&to)
+                                        && !shared
+                                            .open_documents
+                                            .iter()
+                                            .any(|document| document.starts_with(&from))
                                         && !background.likely_exists(&to)
                                     {
                                         background.copy_item(shared, from.clone(), to);
@@ -702,7 +722,10 @@ impl FileModal {
                                 }
                                 if (ui.button("Confirm").clicked()
                                     || ui.input(|input| input.key_pressed(Key::Enter)))
-                                    && !shared.open_documents.contains(path)
+                                    && !shared
+                                        .open_documents
+                                        .iter()
+                                        .any(|document| document.starts_with(&path))
                                 {
                                     background.remove_item(shared, path.clone());
                                     ui.close();
