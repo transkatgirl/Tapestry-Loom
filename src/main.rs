@@ -42,7 +42,7 @@ mod files;
 mod inference;
 mod settings;
 
-const APP_NAME: &str = "Tapestry Loom (WIP REWRITE)"; // TODO
+const APP_NAME: &str = "Tapestry Loom";
 const DEFAULT_LOG_FILTER: &str = "debug,tapestry_loom=trace,tapestry_loom::inference::polyparser=debug,winit=info,naga=info,wgpu_hal=info";
 
 #[global_allocator]
