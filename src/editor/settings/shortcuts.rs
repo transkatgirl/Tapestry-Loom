@@ -107,7 +107,10 @@ impl Default for ShortcutSettings {
                 modifiers: Modifiers::COMMAND,
                 logical_key: Key::Space,
             }),
-            apply_text_changes: None,
+            apply_text_changes: Some(KeyboardShortcut {
+                modifiers: Modifiers::COMMAND,
+                logical_key: Key::P,
+            }),
             toggle_node_active: None,
             toggle_node_bookmarked: None,
 

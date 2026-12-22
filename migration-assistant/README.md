@@ -23,21 +23,6 @@ Supported output formats:
 	- JSON
 		- Useful for editing weaves using 3rd party tools; *Cannot be read inside Tapestry Loom*
 
-## Getting Started
-
-### Binary releases
-
-See [tapestry-loom's documentation](../README.md) in order to download a binary release.
-
-### Compiling from source
-
-Once you are in the migration-assistant folder, you can build a binary with the following command:
-
-```bash
-cargo build --release
-cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-```
-
 ## Usage
 
 > [!WARNING]
@@ -53,5 +38,5 @@ The folder structure from the input folder will be replicated within the output 
 Here is an example of the tool being run on the input folder `~/Documents/Obsidian`
 
 ```bash
-./tapestry-migration-assistant --input ~/"Documents/Obsidian" --output ~/"Documents/Tapestry Loom/Migrated Weaves"
+./tapestry-loom-migration-assistant --input ~/"Documents/Obsidian" --output ~/"Documents/Tapestry Loom/Migrated Weaves"
 ```

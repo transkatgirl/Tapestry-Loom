@@ -6,6 +6,17 @@ This is a work-in-progress rewrite; See the `main` branch for the stable version
 
 TODO: Write documentation
 
+## Compiling from source
+
+Requires the [Rust Programming Language](https://rust-lang.org/tools/install/) and a working C compiler to be installed.
+
+```bash
+git clone https://github.com/transkatgirl/Tapestry-Loom.git
+cargo build --release --locked --workspace
+```
+
+Compiled binaries can be found in the ./target/release/ folder.
+
 ## Changes
 
 > [!WARNING]

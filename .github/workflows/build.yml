@@ -41,28 +41,25 @@ jobs:
               uses: actions-rust-lang/setup-rust-toolchain@v1
             - name: Build
               run: |
-                  cargo build --release --features donation-link --locked
-                  cd migration-assistant
-                  cargo build --release --locked
-                  cd ..
+                  cargo build --release --locked --workspace --features donation-link
             - name: Compress
               if: startsWith(matrix.os, 'windows')
               run: |
                   copy target/release/tapestry-loom.exe tapestry-loom.exe
-                  copy target/release/tapestry-loom-migration-assistant.exe tapestry-migration-assistant.exe
-                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-migration-assistant.exe
+                  copy target/release/tapestry-loom-migration-assistant.exe tapestry-loom-migration-assistant.exe
+                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-loom-migration-assistant.exe
             - name: Compress
               if: startsWith(matrix.os, 'macos')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-migration-assistant
+                  cp target/release/tapestry-loom-migration-assistant tapestry-loom-migration-assistant
+                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-loom-migration-assistant
             - name: Compress
               if: startsWith(matrix.os, 'ubuntu')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  tar -cf tapestry-loom.tar tapestry-loom tapestry-migration-assistant
+                  cp target/release/tapestry-loom-migration-assistant tapestry-loom-migration-assistant
+                  tar -cf tapestry-loom.tar tapestry-loom tapestry-loom-migration-assistant
                   xz -9e tapestry-loom.tar
             - name: Upload files to release
               uses: svenstaro/upload-release-action@v2
