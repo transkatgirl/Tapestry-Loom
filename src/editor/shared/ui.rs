@@ -1,4 +1,10 @@
-use std::{cell::RefCell, collections::HashMap, iter, mem, ops::Range, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    iter, mem,
+    ops::{Deref, Range},
+    rc::Rc,
+};
 
 use eframe::egui::{
     Align, Button, Color32, Direction, FontFamily, Frame, Layout, Pos2, Rect, Response, Rgba,
@@ -476,9 +482,13 @@ impl WeaveUi {
                                 original: OriginalToken::Unmodified,
                             };
 
-                            if let Some((start_node, start_index)) =
-                                find_split_start(weave, node, token_index, &restored, offset)
-                            {
+                            if let Some((start_node, start_index)) = find_split_start(
+                                weave,
+                                node,
+                                &tokens[..token_index],
+                                &restored,
+                                offset,
+                            ) {
                                 self.insert_token_sibling(weave, start_node, start_index, restored);
                             }
                         }
@@ -2204,32 +2214,23 @@ flags! {
 }
 
 fn find_split_start(
-    weave: &mut LoggedTapestryWeave,
-    mut node: ShortId,
-    token_index: usize,
+    weave: &LoggedTapestryWeave,
+    node: ShortId,
+    prefix: &[InnerNodeToken],
     target: &InnerNodeToken,
-    mut remaining: usize,
+    offset: usize,
 ) -> Option<(ShortId, usize)> {
-    let mut tokens = if let InnerNodeContent::Tokens(tokens) = &weave.get_contents(&node)?.content {
-        tokens.get(..token_index)?
-    } else {
-        return None;
-    };
+    let mut stack = vec![(node, prefix, offset)];
+    let mut visited = HashSet::new();
 
-    while remaining > 0 {
-        let Some((token, tail)) = tokens.split_last() else {
-            node = weave.get_primary_parent(&node)?;
-            tokens = match &weave.get_contents(&node)?.content {
-                InnerNodeContent::Tokens(tokens) => tokens,
-                InnerNodeContent::Snippet(snippet) if !snippet.is_empty() => {
-                    return None;
-                }
-                _ => &[],
-            };
+    while let Some((node, mut tokens, mut remaining)) = stack.pop() {
+        if !visited.insert((node, remaining)) {
             continue;
-        };
+        }
 
-        if let OriginalToken::Known { bytes, id, offset } = &token.original
+        while remaining > 0
+            && let Some((token, tail)) = tokens.split_last()
+            && let OriginalToken::Known { bytes, id, offset } = &token.original
             && bytes == &target.bytes
             && id == &target.id
             && !token.bytes.is_empty()
@@ -2237,10 +2238,33 @@ fn find_split_start(
         {
             remaining = *offset;
             tokens = tail;
-        } else {
-            return None;
-        };
+        }
+
+        if remaining == 0 {
+            return Some((node, tokens.len()));
+        }
+
+        if tokens.is_empty() {
+            stack.extend(
+                weave
+                    .get_parents(&node)
+                    .into_iter()
+                    .flatten()
+                    .rev()
+                    .filter_map(|&parent| {
+                        Some((
+                            parent,
+                            match &weave.get_contents(&parent)?.content {
+                                InnerNodeContent::Tokens(tokens) => tokens.deref(),
+                                content if content.is_empty() => &[],
+                                _ => return None,
+                            },
+                            remaining,
+                        ))
+                    }),
+            );
+        }
     }
 
-    Some((node, tokens.len()))
+    None
 }
