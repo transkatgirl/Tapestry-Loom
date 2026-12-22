@@ -39,6 +39,8 @@ TODO: Finish changelog
 - Add document context menu
 - Activate duplicates whenever original node was active
 - Deduplicate editor diffs
+- Improve node auto-expansion
+- Improve auto scroll
 
 ### Post v0.14.0
 - Test screen reader support

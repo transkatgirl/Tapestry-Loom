@@ -31,7 +31,7 @@ impl Default for InterfaceSettings {
             user_color_override: None,
             token_colors: TokenColors::default(),
             min_token_opacity: 0.55,
-            collapsing_node_default: false,
+            collapsing_node_default: true,
             auto_scroll: true,
             node_sorting: NodeSorting::default(),
             last_node_colors: None,
