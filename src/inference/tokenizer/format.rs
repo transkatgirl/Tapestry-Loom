@@ -42,12 +42,12 @@ const END_OF_TURN: &[&str] = &[
 ];
 
 // transformers v4 tokenizer classes which default to add_bos_token = true
-const ADD_BOS_TOKENIZER_CLASSES: &[&str] = &[
+/*const ADD_BOS_TOKENIZER_CLASSES: &[&str] = &[
     "LlamaTokenizer",
     "CodeLlamaTokenizer",
     "GemmaTokenizer",
     "CohereTokenizer",
-];
+];*/
 
 // based on llama.cpp src/llama-vocab.cpp
 const FIM_AUX_STOP: &[&str] = &[
@@ -490,7 +490,8 @@ impl SpecialTokens {
         stop.dedup();
 
         Self {
-            bos: bos.filter(|bos| {
+            bos,
+            /*bos: bos.filter(|bos| {
                 tokenizer_config
                     .extra
                     .remove("add_bos_token")
@@ -508,7 +509,7 @@ impl SpecialTokens {
                                 .encode("x", true)
                                 .is_ok_and(|encoding| encoding.get_ids().first() == Some(bos))
                     })
-            }),
+            }),*/
             eos,
             unk: tokenizer_config.unk_token.as_ref().and_then(token_to_id),
             pad: tokenizer_config.pad_token.as_ref().and_then(token_to_id),
