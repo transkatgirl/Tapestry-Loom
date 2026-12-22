@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use eframe::egui::{Slider, SliderClamping, Ui};
+use eframe::egui::{Slider, Ui};
 use serde::{Deserialize, Serialize};
 
 use crate::{APP_NAME, common::view::Edit, settings::SettingsShared};
@@ -42,7 +42,6 @@ impl Edit<SettingsShared<'_>> for DocumentSettings {
         if ui
             .add(
                 Slider::new(&mut save_interval, 1.0..=600.0)
-                    .clamping(SliderClamping::Never)
                     .logarithmic(true)
                     .suffix("s")
                     .text("Autosave interval"),

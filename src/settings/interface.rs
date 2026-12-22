@@ -57,7 +57,6 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
             .add(
                 Slider::new(&mut self.scale, 0.5..=4.0)
                     .logarithmic(true)
-                    .clamping(SliderClamping::Never)
                     .text("Scale")
                     .suffix("x"),
             )
