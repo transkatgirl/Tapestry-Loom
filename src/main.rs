@@ -468,14 +468,14 @@ impl AppShared {
                 && self
                     .preloaded_document
                     .as_ref()
-                    .is_none_or(|(preloaded, _)| *preloaded != path)
+                    .is_none_or(|(preloaded, _)| preloaded != &path)
             {
                 self.preloaded_document =
                     Some((path.clone(), EditorPreloadHandle::new(path, self)));
             }
         } else if let Some((preloaded, _)) = &self.preloaded_document
             && !self.load_document_queue.contains(preloaded)
-            && !ctx.input(|input| input.pointer.primary_down())
+            && ctx.input(|input| !input.pointer.primary_down())
         {
             debug!("Discarding preload of {:?}", preloaded);
             self.preloaded_document = None;
