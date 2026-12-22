@@ -451,6 +451,31 @@ impl TapestryWeave {
             }
         });
     }
+    fn is_descendant_of(&self, id: &ShortId, ancestor: &ShortId) -> bool {
+        let mut visited: HashSet<ShortId, BuildHasherDefault<RandomIdHasher>> = self
+            .0
+            .get_parents(ancestor)
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+
+        let mut stack = vec![*id];
+
+        while let Some(current) = stack.pop() {
+            for parent in self.0.get_parents(&current).into_iter().flatten().copied() {
+                if &parent == ancestor {
+                    return true;
+                }
+
+                if visited.insert(parent) {
+                    stack.push(parent);
+                }
+            }
+        }
+
+        false
+    }
     /// A wrapper around [`Weave::insert`] which prevents nodes with duplicate siblings from being inserted.
     #[must_use]
     pub fn insert_deduplicated(&mut self, mut node: TapestryNode) -> bool {
@@ -672,10 +697,11 @@ impl TapestryWeave {
                                 )
                             };
 
-                        siblings.find(|id| {
+                        siblings.find(|sibling| {
                             self.0
-                                .get_contents(id)
+                                .get_contents(sibling)
                                 .is_some_and(|c| c.is_duplicate_of(&token_node.contents))
+                                && !self.is_descendant_of(sibling, id)
                         })
                     }
                 };
@@ -686,12 +712,12 @@ impl TapestryWeave {
                             let parents = self.0.get_parents(token_child).unwrap();
 
                             if !parents.contains(&duplicate) {
-                                self.0.move_to(
+                                assert!(self.0.move_to(
                                     token_child,
                                     &Vec::from_iter(
                                         parents.iter().copied().chain(iter::once(duplicate)),
                                     ),
-                                );
+                                ));
                             }
                         }
 
