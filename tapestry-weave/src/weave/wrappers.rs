@@ -197,6 +197,11 @@ pub enum TapestryWeaveAction {
         at: usize,
         generated_ids: Vec<ShortId>,
     },
+    /// [`TapestryWeave::split_at_tokenized()`]
+    SplitAtTokenized {
+        at: usize,
+        generated_ids: Vec<ShortId>,
+    },
     /// [`TapestryWeave::insert_at()`]
     InsertAt {
         at: usize,
@@ -446,6 +451,13 @@ impl TapestryWeave {
             }
             TapestryWeaveAction::SplitAt { at, generated_ids } => {
                 self.split_at(at, replay_ids(generated_ids));
+            }
+            TapestryWeaveAction::SplitAtTokenized { at, generated_ids } => {
+                assert!(
+                    self.split_at_tokenized(at, replay_ids(generated_ids))
+                        .is_some(),
+                    "Failed to apply Weave action"
+                );
             }
             TapestryWeaveAction::InsertAt {
                 at,
@@ -938,6 +950,36 @@ impl LoggedTapestryWeave {
 
         self.actions
             .push_back(TapestryWeaveAction::SplitAt { at, generated_ids });
+    }
+    /// A wrapper around [`Self::split_at`] which separates out the unmodified version of the token before splitting.
+    ///
+    /// If `at` is zero or beyond the active path's length, this function does nothing.
+    ///
+    /// If successful, returns a tuple of identifiers corresponding to (original_token_node, split_right_side)
+    ///
+    /// # Panics
+    ///
+    /// May panic if `generate_id` panics or returns an identifier already in the Weave.
+    pub fn split_at_tokenized<F>(
+        &mut self,
+        at: usize,
+        generate_id: F,
+    ) -> Option<(Option<ShortId>, ShortId)>
+    where
+        F: FnMut() -> ShortId,
+    {
+        let mut generated_ids = Vec::new();
+
+        let output = self
+            .weave
+            .split_at_tokenized(at, record_ids(generate_id, &mut generated_ids));
+
+        if output.is_some() {
+            self.actions
+                .push_back(TapestryWeaveAction::SplitAtTokenized { at, generated_ids });
+        }
+
+        output
     }
     /// Inserts a new node into the active path at the specified index without removing existing node connections.
     ///

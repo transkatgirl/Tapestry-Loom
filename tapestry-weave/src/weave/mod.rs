@@ -978,6 +978,63 @@ impl TapestryWeave {
     {
         assert!(self.0.split_at(at, generate_id), "Splitting node failed");
     }
+    /// A wrapper around [`Self::split_at`] which separates out the unmodified version of the token before splitting.
+    ///
+    /// If `at` is zero or beyond the active path's length, this function does nothing.
+    ///
+    /// If successful, returns a tuple of identifiers corresponding to (original_token_node, split_right_side)
+    ///
+    /// # Panics
+    ///
+    /// May panic if `generate_id` panics or returns an identifier already in the Weave.
+    pub fn split_at_tokenized<F>(
+        &mut self,
+        at: usize,
+        generate_id: F,
+    ) -> Option<(Option<ShortId>, ShortId)>
+    where
+        F: FnMut() -> ShortId,
+    {
+        let mut cursor = 0;
+        let mut target = None;
+
+        for node in self.0.active_nodes() {
+            let next = cursor + node.contents.content.len();
+
+            if next >= at {
+                if cursor < at && next > at {
+                    target = Some((node.id, at - cursor));
+                }
+
+                break;
+            }
+
+            cursor = next;
+        }
+
+        let (id, at) = target?;
+
+        let mut generated_ids = Vec::new();
+        let (original_token, split_right) =
+            self.split_tokenized(&id, at, record_ids(generate_id, &mut generated_ids))?;
+
+        let mut segment = Some(split_right);
+
+        while let Some(id) = segment {
+            assert!(
+                self.0.set_active(&id, true),
+                "Setting node active status failed"
+            );
+
+            segment = self.0.get_children(&id).and_then(|to| {
+                to.iter()
+                    .copied()
+                    .find(|child| generated_ids.contains(child))
+            });
+        }
+
+        Some((original_token, split_right))
+    }
     /// Inserts a new node into the active path at the specified index without removing existing node connections.
     ///
     /// If `prefix_all` is true, the inserted node prefixes all continuations, not just the active continuation. This may result in quadratic connection growth when repeatedly inserting at the same position.
