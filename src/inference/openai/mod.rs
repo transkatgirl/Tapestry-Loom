@@ -30,7 +30,7 @@ mod parser;
 
 const DEFAULT_COMPLETIONS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/completions";
 const DEFAULT_CHAT_COMPLETIONS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/chat/completions";
-const DEFAULT_EMBEDDINGS_ENDPOINT: &str = "http://127.0.0.1:8080/v1/embeddings";
+const DEFAULT_EMBEDDINGS_ENDPOINT: &str = "http://127.0.0.1:8081/v1/embeddings";
 
 const DEFAULT_MESSAGE: &str = "{\"role\": \"user\",\"content\": \"\"}";
 
