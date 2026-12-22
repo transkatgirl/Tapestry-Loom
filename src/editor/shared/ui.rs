@@ -65,8 +65,6 @@ pub struct WeaveUi {
     pub settings_changed: bool,
 }
 
-pub const DEFAULT_OPEN: bool = true; // TODO: Improve node collapsing
-
 impl WeaveUi {
     pub fn new(inference_settings: Rc<RefCell<InferenceEngineSettings>>) -> Self {
         let inference_parameters = inference_settings.borrow().default_parameters.clone();
@@ -147,6 +145,10 @@ impl WeaveUi {
         }
 
         inference.cleanup(id, weave);
+
+        if self.settings.collapsing_node_default != settings.collapsing_node_default {
+            self.last_opened_changed = true;
+        }
 
         self.settings_changed = self.settings != *settings;
         self.settings = *settings;
@@ -614,7 +616,10 @@ impl WeaveUi {
         self.last_opened_changed
     }
     pub fn is_open(&self, id: &ShortId) -> bool {
-        self.opened.get(id).copied().unwrap_or(DEFAULT_OPEN)
+        self.opened
+            .get(id)
+            .copied()
+            .unwrap_or(self.settings.collapsing_node_default)
     }
     pub fn set_open(&mut self, id: ShortId, open: bool) {
         if self.opened.insert(id, open) != Some(open) {
@@ -622,7 +627,10 @@ impl WeaveUi {
         }
     }
     pub fn toggle_open(&mut self, id: ShortId) {
-        let entry = self.opened.entry(id).or_insert(DEFAULT_OPEN);
+        let entry = self
+            .opened
+            .entry(id)
+            .or_insert(self.settings.collapsing_node_default);
         *entry = !*entry;
         self.opened_changed = true;
     }

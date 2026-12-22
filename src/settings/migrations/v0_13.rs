@@ -62,6 +62,8 @@ struct UISettings {
     #[serde(default = "default_show_token_confidence")]
     show_token_confidence: bool,
     minimum_token_opacity: f32,
+    #[serde(default)]
+    opened_by_default: bool,
     auto_scroll: bool,
     #[serde(default)]
     node_sorting: NodeSorting,
@@ -93,6 +95,7 @@ impl From<UISettings> for InterfaceSettings {
                         (true, true) => TokenColors::HybridLogprobConfidence,
                     };
                 editor.min_token_opacity = (value.minimum_token_opacity * 0.85).round() / 100.0;
+                editor.collapsing_node_default = value.opened_by_default;
                 editor.auto_scroll = value.auto_scroll;
                 editor.node_sorting = value.node_sorting.into();
 

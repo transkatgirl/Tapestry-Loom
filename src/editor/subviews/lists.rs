@@ -14,9 +14,7 @@ use crate::{
     },
     editor::{
         EditorShared,
-        shared::ui::{
-            AutoscrollData, ButtonFlags, DEFAULT_OPEN, DocumentContextFlags, LabelOptions, WeaveUi,
-        },
+        shared::ui::{AutoscrollData, ButtonFlags, DocumentContextFlags, LabelOptions, WeaveUi},
     },
 };
 
@@ -58,9 +56,9 @@ impl TreeListView {
                 }
 
                 let id = Id::unique((editor_id.0, node.id));
-                let mut collapsing =
-                    CollapsingState::load_with_default_open(ui.ctx(), id, DEFAULT_OPEN);
-                collapsing.set_open(shared.is_open(&node.id));
+                let is_open = shared.is_open(&node.id);
+                let mut collapsing = CollapsingState::load_with_default_open(ui.ctx(), id, is_open);
+                collapsing.set_open(is_open);
 
                 let mut render_label = |ui: &mut Ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -166,7 +164,7 @@ impl TreeListView {
                     if collapsing_response.0.clicked() {
                         shared.set_open(
                             node.id,
-                            CollapsingState::load_with_default_open(ui.ctx(), id, DEFAULT_OPEN)
+                            CollapsingState::load_with_default_open(ui.ctx(), id, is_open)
                                 .is_open(),
                         );
                     }

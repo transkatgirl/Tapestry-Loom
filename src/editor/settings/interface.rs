@@ -15,6 +15,7 @@ pub struct InterfaceSettings {
     pub user_color_override: Option<Color32>,
     pub token_colors: TokenColors,
     pub min_token_opacity: f32,
+    pub collapsing_node_default: bool,
     pub auto_scroll: bool,
     pub node_sorting: NodeSorting,
 
@@ -30,6 +31,7 @@ impl Default for InterfaceSettings {
             user_color_override: None,
             token_colors: TokenColors::default(),
             min_token_opacity: 0.55,
+            collapsing_node_default: false,
             auto_scroll: true,
             node_sorting: NodeSorting::default(),
             last_node_colors: None,
@@ -181,6 +183,11 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
                 self.min_token_opacity = min_token_opacity / 100.0;
             }
         }
+
+        ui.checkbox(
+            &mut self.collapsing_node_default,
+            "Open collapsed nodes by default",
+        );
 
         ui.checkbox(
             &mut self.auto_scroll,
