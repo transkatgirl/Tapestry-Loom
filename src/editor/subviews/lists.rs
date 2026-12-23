@@ -102,6 +102,8 @@ impl TreeListView {
                             indent + ui.spacing().indent
                         };
 
+                        label_separator(ui, LABEL_SEPARATOR_OPACITY);
+
                         for omitted_parent in
                             node.from.iter().copied().filter(|id| Some(*id) != parent)
                         {
@@ -127,6 +129,8 @@ impl TreeListView {
                         })
                         .body(|ui| {
                             if indent_level > 3 && ui.available_size_before_wrap().x < 250.0 {
+                                label_separator(ui, LABEL_SEPARATOR_OPACITY);
+
                                 ui.horizontal_wrapped(|ui| {
                                     ui.add_space(
                                         ui.spacing().icon_width + ui.spacing().icon_spacing,
