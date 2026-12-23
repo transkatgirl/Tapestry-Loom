@@ -28,6 +28,7 @@ Changes:
 - Complete rewrite of Tapestry Loom and accompanying tools
 - New DAG-based document format
 	- Substantially improved functionality while reducing filesize
+	- Reworked activation semantics to better fit DAG based documents
 - Added client-side tokenization, replacing `tapestry-tokenize`
 - Added token entropy calculation
 - Substantial UI improvements
@@ -35,6 +36,8 @@ Changes:
 	- Various UI/UX tweaks
 - Improved node & token modification tracking
 - Improved text rendering & font loading
+- Improved autoscroll behavior
+- Improved keyboard shortcuts
 - Reduced interaction latency
 - Fixed generation bugs
 - Fixed tokenization bugs

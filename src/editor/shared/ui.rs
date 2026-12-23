@@ -7,8 +7,9 @@ use std::{
 };
 
 use eframe::egui::{
-    Align, Button, Color32, Direction, FontFamily, Frame, Layout, Pos2, Rect, Response, Rgba,
-    RichText, ScrollArea, Sense, Stroke, TextFormat, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2,
+    Align, Button, CollapsingHeader, Color32, Direction, FontFamily, Frame, Layout, Pos2, Rect,
+    Response, Rgba, RichText, ScrollArea, Sense, Stroke, TextFormat, TextStyle, TextWrapMode, Ui,
+    UiBuilder, Vec2,
     containers::menu::SubMenuButton,
     text::{ByteIndex, LayoutJob, LayoutSection},
 };
@@ -1094,14 +1095,16 @@ impl WeaveUi {
 
             ui.separator();
 
-            self.node_hover_tooltip(
-                ui,
-                node,
-                None,
-                TokenTooltipFlags::Contents
-                    | TokenTooltipFlags::Counterfactual
-                    | TokenTooltipFlags::WarnModified,
-            );
+            CollapsingHeader::new("Node Information").show_unindented(ui, |ui| {
+                self.node_hover_tooltip(
+                    ui,
+                    node,
+                    None,
+                    TokenTooltipFlags::Contents
+                        | TokenTooltipFlags::Counterfactual
+                        | TokenTooltipFlags::WarnModified,
+                );
+            });
         });
 
         let gutter_button =
