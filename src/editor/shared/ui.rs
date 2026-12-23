@@ -549,7 +549,7 @@ impl WeaveUi {
                 })
             {
                 if active {
-                    weave.set_active_tree_semantics(&target, true);
+                    weave.set_active(&target, true);
                 }
 
                 self.cursor = Some(target);
