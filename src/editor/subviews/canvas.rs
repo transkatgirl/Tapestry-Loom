@@ -58,7 +58,7 @@ impl Metrics {
     }
     fn spacing(&self) -> Spacing {
         Spacing {
-            layer: 7.0 * self.pad,
+            layer: 8.0 * self.pad,
             node_node: self.pad,
             node_edge: self.pad * 1.5,
             edge_edge: self.pad,
