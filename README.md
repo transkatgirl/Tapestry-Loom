@@ -37,6 +37,7 @@ Changes:
 - Improved text rendering & font loading
 - Reduced interaction latency
 - Fixed generation bugs
+- Fixed tokenization bugs
 - Fixed seriation bugs
 - Fixed UI bugs
 - Fixed `migration-assistant` bugs
@@ -51,7 +52,6 @@ TODO: Finish changelog
 - Activate duplicates whenever original node was active
 - Deduplicate editor diffs
 - Improve node auto-expansion
-- Improve auto scroll
 
 ### Post v0.14.0
 - Test screen reader support

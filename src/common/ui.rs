@@ -51,7 +51,7 @@ pub fn hover_ui<R>(
 }
 
 pub fn view_contains_pointer(ui: &Ui) -> bool {
-    let Some(pointer) = ui.ctx().pointer_hover_pos() else {
+    let Some(pointer) = ui.ctx().pointer_interact_pos() else {
         return false;
     };
 

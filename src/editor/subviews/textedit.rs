@@ -328,7 +328,9 @@ impl TextEditView {
                 state.cursor.set_char_range(Some(cursor_range));
                 state.store(ui.ctx(), output.response.id);
 
-                ui.scroll_to_rect(cursor_rect(output, text_cursor), None);
+                if weave_ui.settings().auto_scroll {
+                    ui.scroll_to_rect(cursor_rect(output, text_cursor), None);
+                }
 
                 self.last_text_cursor = Some(cursor_range);
                 self.selection = Some(byte_index..byte_index);

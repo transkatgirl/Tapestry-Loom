@@ -607,6 +607,9 @@ impl WeaveUi {
             None => self.split_at_caret(weave, caret),
         }
     }
+    pub fn settings(&self) -> &InterfaceSettings {
+        &self.settings
+    }
     pub fn calculate_autoscroll(&mut self, ui: &mut Ui) -> Option<AutoscrollData> {
         if !self.settings.auto_scroll {
             return None;
