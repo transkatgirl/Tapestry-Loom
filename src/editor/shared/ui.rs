@@ -1351,6 +1351,20 @@ impl WeaveUi {
             },
         }
     }
+    pub fn creator_color(&mut self, node: &TapestryNode) -> Option<Color32> {
+        match self.settings.node_colors {
+            NodeColors::None | NodeColors::Creator => node
+                .contents
+                .creator
+                .color()
+                .and_then(|h| Color32::from_hex(h).ok()),
+            NodeColors::Override => match &node.contents.creator {
+                Creator::Model(_) => self.settings.model_color_override,
+                Creator::User(_) => self.settings.user_color_override,
+                Creator::Unknown => None,
+            },
+        }
+    }
     pub fn token_intensity(&mut self, token: &InnerNodeToken) -> f32 {
         let logprob_intensity = match token.logprob {
             Some(logprob) if logprob.is_finite() => {
@@ -1686,32 +1700,31 @@ impl WeaveUi {
     pub fn node_tooltip(&mut self, node: &TapestryNode, ui: &mut Ui) {
         ui.set_max_width(ui.spacing().tooltip_width);
 
+        let color = self.creator_color(node);
+
         match &node.contents.creator {
-            Creator::Model(Some(model)) => {
-                let color = model.color.as_ref().and_then(|h| Color32::from_hex(h).ok());
+            Creator::Model(model) => {
+                let label = model
+                    .as_ref()
+                    .map(|m| m.label.deref())
+                    .unwrap_or(UNKNOWN_MODEL_LABEL);
 
                 if let Some(color) = color {
-                    ui.colored_label(color, &model.label);
+                    ui.colored_label(color, label);
                 } else {
-                    ui.label(&model.label);
+                    ui.label(label);
                 }
             }
-            Creator::Model(None) => {
-                ui.label(UNKNOWN_MODEL_LABEL);
-            }
-            Creator::User(Some(user)) => {
+            Creator::User(user) => {
                 ui.label(RichText::new("USER").small());
 
-                let color = user.color.as_ref().and_then(|h| Color32::from_hex(h).ok());
-
-                if let Some(color) = color {
-                    ui.colored_label(color, &user.label);
-                } else {
-                    ui.label(&user.label);
+                if let Some(user) = user {
+                    if let Some(color) = color {
+                        ui.colored_label(color, &user.label);
+                    } else {
+                        ui.label(&user.label);
+                    }
                 }
-            }
-            Creator::User(None) => {
-                ui.label(RichText::new("USER").small());
             }
             Creator::Unknown => {}
         }
