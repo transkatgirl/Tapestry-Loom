@@ -250,6 +250,7 @@ impl TextEditView {
         };
 
         let mut last_node = None;
+        self.hovered_snippet = None;
 
         for (row, snippet_index, snippet, bounds) in
             snippet_pieces(&self.edited_snippets, output.galley_pos, &output.galley)
@@ -422,11 +423,6 @@ impl View<EditorShared> for TextEditView {
         let first_row_min_height = ui.fonts_mut(|fonts| fonts.row_height(&font_id));
 
         let contains_pointer = view_contains_pointer(ui);
-
-        if !contains_pointer {
-            self.hovered_snippet = None;
-        }
-
         let autoscroll = AutoscrollData::new(ui);
 
         ScrollArea::vertical()
