@@ -192,7 +192,8 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
         ui.checkbox(
             &mut self.auto_scroll,
             "Automatically adjust scroll position",
-        );
+        )
+        .on_hover_text("Holding down a modifier key always disables autoscroll.");
 
         ComboBox::from_label("Generated node sorting")
             .selected_text(match self.node_sorting {
@@ -212,8 +213,6 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Metadata, "Metadata");
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Contents, "Contents");
                 ui.selectable_value(&mut self.node_sorting, NodeSorting::Seriation, "Seriation");
-            })
-            .response
-            .on_hover_text("Changes how generated nodes are sorted.");
+            });
     }
 }
