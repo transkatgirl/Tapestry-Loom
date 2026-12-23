@@ -1700,13 +1700,14 @@ impl WeaveUi {
                 ui.label(UNKNOWN_MODEL_LABEL);
             }
             Creator::User(Some(user)) => {
+                ui.label(RichText::new("USER").small());
+
                 let color = user.color.as_ref().and_then(|h| Color32::from_hex(h).ok());
-                let text = RichText::new(format!("[USER] {}", user.label)).small();
 
                 if let Some(color) = color {
-                    ui.label(text.color(color));
+                    ui.colored_label(color, &user.label);
                 } else {
-                    ui.label(text);
+                    ui.label(&user.label);
                 }
             }
             Creator::User(None) => {
