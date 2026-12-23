@@ -59,6 +59,7 @@ TODO: Finish changelog
 - Add llama.cpp-based inference engine
 - Highlight hovered node path
 	- Update textedit subview to show hover path
+- Add streamer mode to settings
 - Add next tab / previous tab shortcuts with https://github.com/rerun-io/egui_crates/pull/159
 - Add setting to auto-apply textedit diff
 - Add within-document search

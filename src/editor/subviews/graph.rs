@@ -93,10 +93,7 @@ impl View<EditorShared> for GraphView {
         let default_color = ui.visuals().widgets.inactive.text_color();
         let icon_color = ui.visuals().panel_fill;
 
-        let hover_stroke = Stroke::new(
-            2.75 / zoom,
-            ui.visuals().widgets.noninteractive.fg_stroke.color,
-        );
+        let hover_stroke = Stroke::new(2.75 / zoom, ui.visuals().widgets.active.fg_stroke.color);
         let cursor_stroke = Stroke::new(hover_stroke.width, ui.visuals().widgets.inactive.bg_fill);
 
         let pointer = response.hover_pos().filter(|_| !response.dragged());
