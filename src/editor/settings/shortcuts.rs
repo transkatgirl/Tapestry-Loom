@@ -39,6 +39,8 @@ pub struct ShortcutSettings {
     pub split_at_cursor: Option<KeyboardShortcut>,
     #[serde(default)]
     pub activate_hovered: Option<KeyboardShortcut>,
+    #[serde(default)]
+    pub activate_hovered_alternate: Option<KeyboardShortcut>,
 
     #[serde(default)]
     pub move_to_parent: Option<KeyboardShortcut>,
@@ -126,6 +128,7 @@ impl Default for ShortcutSettings {
                 logical_key: Key::S,
             }),
             activate_hovered: None,
+            activate_hovered_alternate: None,
 
             move_to_parent: Some(KeyboardShortcut {
                 modifiers: Modifiers::COMMAND,
@@ -436,6 +439,13 @@ impl ShortcutSettings {
                 Shortcuts::ActivateHovered,
             );
 
+            update_shortcut_flag_held(
+                input,
+                shortcuts,
+                &self.activate_hovered_alternate,
+                Shortcuts::ActivateHoveredAlternate,
+            );
+
             // always lowest priority
             update_shortcut_flag(
                 input,
@@ -524,6 +534,12 @@ impl Edit<SettingsShared<'_>> for ShortcutSettings {
             &mut self.activate_hovered,
             "keybind-activate_hovered",
             "Activate hovered node",
+        );
+        shortcut_ui(
+            ui,
+            &mut self.activate_hovered_alternate,
+            "keybind-activate_hovered_alternate",
+            "Activate hovered node (tree-like)",
         );
 
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.5);
@@ -721,6 +737,7 @@ flags! {
         MergeWithParent,
         SplitAtCursor,
         ActivateHovered,
+        ActivateHoveredAlternate,
 
         MoveToParent,
         MoveToChild,

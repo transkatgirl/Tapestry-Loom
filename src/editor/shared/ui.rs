@@ -226,6 +226,13 @@ impl WeaveUi {
         if shortcuts.contains(Shortcuts::ActivateHovered)
             && let Some(hovered) = self.hovered
         {
+            weave.set_active(&hovered, true);
+            self.cursor = Some(hovered);
+        }
+
+        if shortcuts.contains(Shortcuts::ActivateHoveredAlternate)
+            && let Some(hovered) = self.hovered
+        {
             weave.set_active_tree_semantics(&hovered, true);
             self.cursor = Some(hovered);
         }
