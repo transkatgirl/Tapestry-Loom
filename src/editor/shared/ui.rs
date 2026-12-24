@@ -1591,7 +1591,7 @@ impl WeaveUi {
 
         if ui.button("Delete all siblings").clicked() {
             let siblings: Vec<ShortId> = weave
-                .get_siblings(&node.id, false, false)
+                .get_siblings(&node.id, true, false)
                 .unwrap_or_default();
 
             for sibling in siblings {
