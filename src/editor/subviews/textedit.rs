@@ -72,7 +72,7 @@ impl TextEditView {
         self.node_ranges.clear();
 
         for node in weave.active_nodes() {
-            let node_color = weave_ui.node_color(node).unwrap_or(self.default_color);
+            let node_color = weave_ui.node_color(ui, node).unwrap_or(self.default_color);
             let token_background_color = ui.visuals().widgets.inactive.weak_bg_fill;
             let start = text.len();
 

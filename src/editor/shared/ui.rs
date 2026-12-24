@@ -736,7 +736,7 @@ impl WeaveUi {
 
                     frame.show(ui, |ui| {
                         // TODO: Cache node LayoutJobs
-                        let label_color = self.node_color(node);
+                        let label_color = self.node_color(ui, node);
 
                         let mut label_button =
                             Button::new(self.node_text(ui, node, TextFlags::EmptyNotice.into()));
@@ -1033,7 +1033,7 @@ impl WeaveUi {
         let hover_fill = ui.visuals().widgets.hovered.weak_bg_fill;
 
         let fill = if node.active
-            && let Some(color) = self.node_color(node)
+            && let Some(color) = self.node_color(ui, node)
         {
             Rgba::from(multiply_color_alpha(color, 0.2)).into()
         } else if is_hovered {
@@ -1225,7 +1225,7 @@ impl WeaveUi {
         flags: FlagSet<TextFlags>,
     ) -> LayoutJob {
         let node_color = self
-            .node_color(node)
+            .node_color(ui, node)
             .unwrap_or(ui.visuals().widgets.inactive.text_color());
         let token_background_color = ui.visuals().widgets.inactive.weak_bg_fill;
         let font_id = TextStyle::Monospace.resolve(ui.style());
@@ -1366,7 +1366,7 @@ impl WeaveUi {
             InnerNodeContent::MetadataOnly => handle_empty(),
         }
     }
-    pub fn node_color(&mut self, node: &TapestryNode) -> Option<Color32> {
+    pub fn node_color(&mut self, ui: &Ui, node: &TapestryNode) -> Option<Color32> {
         match self.settings.node_colors {
             NodeColors::None => None,
             NodeColors::Creator => node
@@ -1375,13 +1375,21 @@ impl WeaveUi {
                 .color()
                 .and_then(|h| Color32::from_hex(h).ok()),
             NodeColors::Override => match &node.contents.creator {
-                Creator::Model(_) => self.settings.model_color_override,
-                Creator::User(_) => self.settings.user_color_override,
+                Creator::Model(_) => Some(
+                    self.settings
+                        .model_color_override
+                        .unwrap_or_else(|| ui.visuals().hyperlink_color),
+                ),
+                Creator::User(_) => Some(
+                    self.settings
+                        .user_color_override
+                        .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color()),
+                ),
                 Creator::Unknown => None,
             },
         }
     }
-    pub fn creator_color(&mut self, node: &TapestryNode) -> Option<Color32> {
+    pub fn creator_color(&mut self, ui: &Ui, node: &TapestryNode) -> Option<Color32> {
         match self.settings.node_colors {
             NodeColors::None | NodeColors::Creator => node
                 .contents
@@ -1389,8 +1397,16 @@ impl WeaveUi {
                 .color()
                 .and_then(|h| Color32::from_hex(h).ok()),
             NodeColors::Override => match &node.contents.creator {
-                Creator::Model(_) => self.settings.model_color_override,
-                Creator::User(_) => self.settings.user_color_override,
+                Creator::Model(_) => Some(
+                    self.settings
+                        .model_color_override
+                        .unwrap_or_else(|| ui.visuals().hyperlink_color),
+                ),
+                Creator::User(_) => Some(
+                    self.settings
+                        .user_color_override
+                        .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color()),
+                ),
                 Creator::Unknown => None,
             },
         }
@@ -1730,7 +1746,7 @@ impl WeaveUi {
     pub fn node_tooltip(&mut self, node: &TapestryNode, ui: &mut Ui) {
         ui.set_max_width(ui.spacing().tooltip_width);
 
-        let color = self.creator_color(node);
+        let color = self.creator_color(ui, node);
 
         match &node.contents.creator {
             Creator::Model(model) => {

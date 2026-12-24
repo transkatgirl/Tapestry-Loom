@@ -152,7 +152,7 @@ impl View<EditorShared> for GraphView {
                         RectShape::new(
                             bounds,
                             0.0,
-                            shared.ui.node_color(node).unwrap_or(default_color),
+                            shared.ui.node_color(ui, node).unwrap_or(default_color),
                             if hovered {
                                 hover_stroke
                             } else if shared.ui.cursor == Some(id) {
