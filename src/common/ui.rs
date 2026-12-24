@@ -148,14 +148,27 @@ pub fn update_shortcut_flag_held<T>(
     }
 }
 
-fn is_shortcut_pressed(input: &mut InputState, shortcut: &KeyboardShortcut) -> bool {
+fn is_shortcut_pressed(input: &InputState, shortcut: &KeyboardShortcut) -> bool {
     let KeyboardShortcut {
         modifiers,
         logical_key,
     } = *shortcut;
     input.modifiers.matches_exact(modifiers)
-        && input.keys_down.len() == 1
         && input.keys_down.contains(&logical_key)
+        && input.keys_down.iter().copied().all(|key| {
+            key == logical_key
+                || matches!(
+                    key,
+                    Key::ShiftLeft
+                        | Key::ShiftRight
+                        | Key::ControlLeft
+                        | Key::ControlRight
+                        | Key::AltLeft
+                        | Key::AltRight
+                        | Key::SuperLeft
+                        | Key::SuperRight
+                )
+        })
 }
 
 pub fn listing<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
