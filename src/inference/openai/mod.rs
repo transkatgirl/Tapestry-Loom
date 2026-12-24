@@ -493,7 +493,9 @@ impl OpenAIChatCompletionsConfig {
             });
         });
 
-        message_list_group(ui, "Suffix messages:", &mut self.suffix_messages);
+        if !self.suffix_messages.is_empty() {
+            message_list_group(ui, "Suffix messages:", &mut self.suffix_messages);
+        }
 
         config_map_group(ui, "Request headers:", &mut self.headers, 0.9, 1.1);
     }
