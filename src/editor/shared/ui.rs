@@ -227,7 +227,6 @@ impl WeaveUi {
             && let Some(hovered) = self.hovered
         {
             weave.set_active(&hovered, true);
-            self.cursor = Some(hovered);
         }
 
         if shortcuts.contains(Shortcuts::ActivateHoveredAlternate)
