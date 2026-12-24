@@ -29,7 +29,9 @@ use tapestry_weave::{
 use ulid::Ulid;
 
 use crate::{
-    common::ui::{hover_ui, multiply_color_alpha, overlay_colors, view_contains_pointer},
+    common::ui::{
+        format_large_number, hover_ui, multiply_color_alpha, overlay_colors, view_contains_pointer,
+    },
     editor::settings::{
         interface::{InterfaceSettings, NodeColors, NodeSorting, TokenColors},
         shortcuts::Shortcuts,
@@ -1825,6 +1827,24 @@ impl WeaveUi {
                     "confidence: {:.2} (k = {}, n = {})",
                     confidence, confidence_k, confidence_n
                 ));
+            }
+        }
+
+        if ui.input(|i| i.modifiers.any()) {
+            let parents = format_large_number(node.from.len(), "parent", "parents");
+            let children = format_large_number(node.to.len(), "child", "children");
+
+            match (node.from.is_empty(), node.to.is_empty()) {
+                (true, true) => {}
+                (true, false) => {
+                    ui.label(children);
+                }
+                (false, true) => {
+                    ui.label(parents);
+                }
+                (false, false) => {
+                    ui.label(format!("{parents}, {children}"));
+                }
             }
         }
 
