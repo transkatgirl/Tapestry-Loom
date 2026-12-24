@@ -48,9 +48,8 @@ Changes:
 - Updated `migration-assistant`
 - Updated dependencies
 
-TODO: Finish changelog
-
 ## TODOs
+- Update List view truncated items and node button actions to be fully DAG-aware
 - Add document context menu
 - Activate duplicates whenever original node was active
 - Deduplicate editor diffs
