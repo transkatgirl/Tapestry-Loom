@@ -2142,20 +2142,16 @@ impl WeaveUi {
             }
 
             if flags.contains(ButtonFlags::Add) {
-                let add_response = ui
-                    .button("\u{E40C}")
-                    .on_hover_text(if !is_modifier_pressed {
-                        "Add node"
-                    } else {
-                        "Add active node"
-                    });
+                let add_response =
+                    ui.button("\u{E40C}")
+                        .on_hover_text(if !is_modifier_pressed || node.active {
+                            "Add node"
+                        } else {
+                            "Add active node"
+                        });
                 if add_response.clicked() {
                     let identifier = self.generate_id(weave);
-                    let active = if add_response.clicked_with_open_in_background() {
-                        true
-                    } else {
-                        node.active
-                    };
+                    let active = add_response.clicked_with_open_in_background() || node.active;
 
                     if weave.insert_deduplicated(empty_user_node(
                         identifier,
