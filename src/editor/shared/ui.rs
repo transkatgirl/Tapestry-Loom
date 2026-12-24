@@ -460,12 +460,12 @@ impl WeaveUi {
                 && let Some(token) = tokens.get(token_index)
             {
                 match action {
-                    TokenAction::SelectCounterfactual(choice) => {
+                    TokenAction::SelectCounterfactual(choice, reroute) => {
                         if let Some(counterfactual) = token.counterfactual.get(choice).cloned() {
                             self.insert_token_sibling(
                                 weave,
-                                node,
-                                token_index,
+                                (node, token_index),
+                                reroute.then_some((node, token_index)),
                                 InnerNodeToken::from_counterfactual_pair(
                                     counterfactual,
                                     token.counterfactual.clone(),
@@ -484,14 +484,19 @@ impl WeaveUi {
                                 original: OriginalToken::Unmodified,
                             };
 
-                            if let Some((start_node, start_index)) = find_split_start(
+                            if let Some(start) = find_split_start(
                                 weave,
                                 node,
                                 &tokens[..token_index],
                                 &restored,
                                 offset,
                             ) {
-                                self.insert_token_sibling(weave, start_node, start_index, restored);
+                                self.insert_token_sibling(
+                                    weave,
+                                    start,
+                                    find_split_end(weave, node, token_index, &restored, offset),
+                                    restored,
+                                );
                             }
                         }
                     }
@@ -502,11 +507,11 @@ impl WeaveUi {
     fn insert_token_sibling(
         &mut self,
         weave: &mut LoggedTapestryWeave,
-        node: ShortId,
-        token_index: usize,
+        start: (ShortId, usize),
+        end: Option<(ShortId, usize)>,
         token: InnerNodeToken,
     ) {
-        let mut contents = if let Some(node) = weave.get(&node) {
+        let mut contents = if let Some(node) = weave.get(&start.0) {
             NodeContent {
                 timestamp: Zoned::now(),
                 modified: false,
@@ -520,12 +525,31 @@ impl WeaveUi {
 
         contents.normalize();
 
+        let end_node = if let Some(end) = end {
+            if end != start {
+                let Some((_, end_node, _)) =
+                    weave.split_out_token(&end.0, end.1, || self.rng.generate())
+                else {
+                    return;
+                };
+
+                Some(Some(end_node))
+            } else {
+                Some(None)
+            }
+        } else {
+            None
+        };
+
         if let Some((_, token_node, _)) =
-            weave.split_out_token(&node, token_index, || self.rng.generate())
+            weave.split_out_token(&start.0, start.1, || self.rng.generate())
             && let Some(token_node) = weave.get(&token_node)
         {
             let token_node_id = token_node.id;
             let from = token_node.from.clone();
+            let to = end_node
+                .and_then(|end| weave.get_children(&end.unwrap_or(token_node_id)).cloned())
+                .unwrap_or_default();
             let active = token_node.active;
 
             let id = self.generate_id(weave);
@@ -533,7 +557,7 @@ impl WeaveUi {
             if weave.insert_deduplicated(TapestryNode {
                 id,
                 from,
-                to: Default::default(),
+                to,
                 active,
                 bookmarked: false,
                 contents: contents.clone(),
@@ -1800,6 +1824,7 @@ impl WeaveUi {
             && !token.is_modified()
         {
             let mut choice = None;
+            //let mut reroute = false;
 
             ScrollArea::horizontal().animated(false).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1808,7 +1833,7 @@ impl WeaveUi {
                             continue;
                         };
 
-                        if ui
+                        let response = ui
                             .button(
                                 if let Ok(string) = str::from_utf8(&counterfactual.bytes) {
                                     RichText::new(format!(
@@ -1834,10 +1859,11 @@ impl WeaveUi {
                                 if let Some(id) = counterfactual.id {
                                     ui.label(format!("id: {}", id));
                                 }
-                            })
-                            .clicked()
-                        {
+                            });
+
+                        if response.clicked() {
                             choice = Some(index);
+                            //reroute = response.clicked_with_open_in_background();
                         }
                     }
                 })
@@ -1845,7 +1871,9 @@ impl WeaveUi {
 
             if let Some(choice) = choice {
                 ui.request_discard("Token action selected");
-                return Some(TokenAction::SelectCounterfactual(choice));
+                return Some(TokenAction::SelectCounterfactual(
+                    choice, false, /*reroute*/
+                ));
             }
 
             ui.separator();
@@ -1929,7 +1957,9 @@ impl WeaveUi {
             ));
         }
 
-        if let Some(id) = token.id {
+        if let Some(id) = token.id
+            && !token.is_modified()
+        {
             ui.label(format!("id: {}", id));
         }
 
@@ -2225,7 +2255,7 @@ pub struct PendingText {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenAction {
-    SelectCounterfactual(usize),
+    SelectCounterfactual(usize, bool),
     RestoreOriginal,
 }
 
@@ -2304,6 +2334,58 @@ fn find_split_start(
                             remaining,
                         ))
                     }),
+            );
+        }
+    }
+
+    None
+}
+
+fn find_split_end(
+    weave: &LoggedTapestryWeave,
+    node: ShortId,
+    index: usize,
+    target: &InnerNodeToken,
+    offset: usize,
+) -> Option<(ShortId, usize)> {
+    let mut stack = vec![(node, index, offset)];
+    let mut visited = HashSet::new();
+
+    while let Some((node, mut index, mut position)) = stack.pop() {
+        if !visited.insert((node, position)) {
+            continue;
+        }
+
+        let tokens = match weave.get_contents(&node).map(|c| &c.content) {
+            Some(InnerNodeContent::Tokens(tokens)) => tokens.deref(),
+            Some(content) if content.is_empty() => &[],
+            _ => continue,
+        };
+
+        while let Some(token) = tokens.get(index)
+            && let OriginalToken::Known { bytes, id, offset } = &token.original
+            && bytes == &target.bytes
+            && id == &target.id
+            && !token.bytes.is_empty()
+            && offset == &position
+        {
+            position += token.bytes.len();
+
+            if position == target.bytes.len() {
+                return Some((node, index));
+            }
+
+            index += 1;
+        }
+
+        if index == tokens.len() && position < target.bytes.len() {
+            stack.extend(
+                weave
+                    .get_children(&node)
+                    .into_iter()
+                    .flatten()
+                    .rev()
+                    .map(|&child| (child, 0, position)),
             );
         }
     }
