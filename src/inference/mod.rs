@@ -618,7 +618,7 @@ fn resolve_task<T>(
             warn!("Inference failed: {error:#?}");
             toasts
                 .lock()
-                .push(Toast::error(format!("Inference failed: {error:#}")));
+                .push(Toast::error(format!("Inference failed: {error}")));
             None
         }
         Err(error) => {
