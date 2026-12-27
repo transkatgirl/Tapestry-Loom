@@ -49,6 +49,7 @@ impl InferenceCache {
 
         Ok(embedding)
     }
+    // TODO: eliminate use of blocking_lock on main thread
     pub fn drop_tokenizer(&self, model: &Ulid) {
         self.tokenizers.blocking_lock().retain(|k, _| k != model);
     }
