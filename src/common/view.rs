@@ -241,8 +241,19 @@ where
 
         self.update_pane_list_display_order();
 
-        for tile_id in self.pane_list.iter().copied().rev() {
+        for tile_id in self.pane_list.iter().copied() {
             if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
+                && pane.closable(&self.behavior.shared)
+                && !pane.check_close(&mut self.behavior.shared)
+            {
+                would_close = false;
+                break;
+            }
+        }
+
+        for tile_id in self.pane_list.iter().copied() {
+            if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
+                && !pane.closable(&self.behavior.shared)
                 && !pane.check_close(&mut self.behavior.shared)
             {
                 would_close = false;
