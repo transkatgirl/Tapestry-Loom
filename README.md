@@ -129,6 +129,7 @@ Please [consider donating](https://github.com/sponsors/transkatgirl) to help fun
 ### Milestone 0
 
 - [ ] Finish reviewing changes between rewrite and main
+- [ ] Improve application quit flow
 - [ ] Write documentation for rewrite
 - [ ] Push rewrite to main
 - [ ] Release version 0.14.0
@@ -157,4 +158,4 @@ Please [consider donating](https://github.com/sponsors/transkatgirl) to help fun
 
 ### Speculative ideas
 
-See also: [v0.13x plans](https://github.com/transkatgirl/Tapestry-Loom/blob/da4a888a2281eee500cb291d266e0a569234483a/README.md), [original rewrite plans](https://github.com/transkatgirl/Tapestry-Loom/blob/c8ccca0079ae186fcc7a70b955b2d2b123082d63/README.md)
+See [v0.13x plans](https://github.com/transkatgirl/Tapestry-Loom/blob/da4a888a2281eee500cb291d266e0a569234483a/README.md), [original rewrite plans](https://github.com/transkatgirl/Tapestry-Loom/blob/c8ccca0079ae186fcc7a70b955b2d2b123082d63/README.md)
