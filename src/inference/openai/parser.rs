@@ -25,6 +25,8 @@ pub fn parse_completion_response(
     response: Value,
     options: CompletionOptions,
 ) -> Result<Vec<EndpointResponse>, anyhow::Error> {
+    trace!("{:#?}", response);
+
     if let Value::Object(mut response) = response {
         if let Some(Value::Array(choices)) = response.remove("choices") {
             let system_fingerprint = if let Some(Value::String(system_fingerprint)) =
