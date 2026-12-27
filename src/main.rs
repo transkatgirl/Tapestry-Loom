@@ -191,7 +191,12 @@ impl App {
         });
         cc.egui_ctx.add_font(FontInsert {
             name: "blobmoji2".to_owned(),
-            data: FontData::from_static(include_bytes!("../fonts/BlobMoji2-COLRv1.ttf")),
+            data: FontData::from_static(include_bytes!("../fonts/BlobMoji2-COLRv1.ttf")).tweak(
+                FontTweak {
+                    scale: 1.09,
+                    ..Default::default()
+                },
+            ),
             families: vec![
                 InsertFontFamily {
                     family: FontFamily::Proportional,
