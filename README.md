@@ -49,6 +49,7 @@ Changes:
 - Added token entropy calculation
 - Substantial UI improvements
 	- Overhauled editor subviews
+	- Improved file manager sorting
 	- Various UI/UX tweaks
 - Improved node & token modification tracking
 - Improved text rendering & font loading
