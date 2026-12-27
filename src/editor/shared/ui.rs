@@ -877,7 +877,14 @@ impl WeaveUi {
             self.activate_node(weave, node.id, &response, in_place);
         }
     }
-    pub fn horizontal_omitted_node_label(&mut self, node: ShortId, ui: &mut Ui, message: &str) {
+    pub fn horizontal_omitted_node_label(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        node: ShortId,
+        ui: &mut Ui,
+        message: &str,
+        activate: bool,
+    ) {
         let mut mouse_hovered = false;
 
         let response = ui
@@ -902,6 +909,9 @@ impl WeaveUi {
                     }
 
                     if label_button_response.clicked() {
+                        if activate {
+                            weave.set_active(&node, true);
+                        }
                         self.cursor = Some(node);
                     }
 
@@ -938,6 +948,9 @@ impl WeaveUi {
         }
 
         if response.clicked() {
+            if activate {
+                weave.set_active(&node, true);
+            }
             self.cursor = Some(node);
         }
     }

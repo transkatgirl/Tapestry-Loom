@@ -50,7 +50,13 @@ impl TreeListView {
                 {
                     ui.horizontal_wrapped(|ui| {
                         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-                        shared.horizontal_omitted_node_label(node.id, ui, "\u{E852} Child");
+                        shared.horizontal_omitted_node_label(
+                            weave,
+                            node.id,
+                            ui,
+                            "\u{E852} Child",
+                            true,
+                        );
                     });
                     continue;
                 }
@@ -94,34 +100,40 @@ impl TreeListView {
                         );
                     });
                 };
-                let render_omitted_parents = |ui: &mut Ui, shared: &mut WeaveUi, in_body: bool| {
-                    if node.from.len() > 1 {
-                        let indent = if in_body {
-                            indent
-                        } else {
-                            indent + ui.spacing().indent
-                        };
+                let render_omitted_parents =
+                    |ui: &mut Ui,
+                     weave: &mut LoggedTapestryWeave,
+                     shared: &mut WeaveUi,
+                     in_body: bool| {
+                        if node.from.len() > 1 {
+                            let indent = if in_body {
+                                indent
+                            } else {
+                                indent + ui.spacing().indent
+                            };
 
-                        label_separator(ui, LABEL_SEPARATOR_OPACITY);
+                            label_separator(ui, LABEL_SEPARATOR_OPACITY);
 
-                        for omitted_parent in
-                            node.from.iter().copied().filter(|id| Some(*id) != parent)
-                        {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.add_space(indent);
-                                shared.horizontal_omitted_node_label(
-                                    omitted_parent,
-                                    ui,
-                                    "\u{E852} Parent",
-                                );
-                            });
+                            for omitted_parent in
+                                node.from.iter().copied().filter(|id| Some(*id) != parent)
+                            {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.add_space(indent);
+                                    shared.horizontal_omitted_node_label(
+                                        weave,
+                                        omitted_parent,
+                                        ui,
+                                        "\u{E852} Parent",
+                                        true,
+                                    );
+                                });
+                            }
                         }
-                    }
-                };
+                    };
 
                 if node.to.is_empty() {
                     render_label(ui);
-                    render_omitted_parents(ui, shared, false);
+                    render_omitted_parents(ui, weave, shared, false);
                 } else {
                     let collapsing_response = collapsing
                         .show_header(ui, |ui| {
@@ -135,16 +147,20 @@ impl TreeListView {
                                     ui.add_space(
                                         ui.spacing().icon_width + ui.spacing().icon_spacing,
                                     );
+                                    let id = node
+                                        .to
+                                        .iter()
+                                        .copied()
+                                        .find(|child| {
+                                            weave.get_primary_parent(child) == Some(node.id)
+                                        })
+                                        .unwrap_or(node.id);
                                     shared.horizontal_omitted_node_label(
-                                        node.to
-                                            .iter()
-                                            .copied()
-                                            .find(|child| {
-                                                weave.get_primary_parent(child) == Some(node.id)
-                                            })
-                                            .unwrap_or(node.id),
+                                        weave,
+                                        id,
                                         ui,
                                         "\u{E04A} Show more",
+                                        false,
                                     );
                                 });
                             } else {
@@ -162,7 +178,7 @@ impl TreeListView {
                                 );
                             }
 
-                            render_omitted_parents(ui, shared, true);
+                            render_omitted_parents(ui, weave, shared, true);
                         });
 
                     if collapsing_response.0.clicked() {
