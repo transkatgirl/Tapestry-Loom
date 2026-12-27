@@ -98,6 +98,35 @@ impl BackgroundFsManager {
                     warn!("Item {:?} already exists", path);
                 }
                 Ok(false) => {
+                    if let Some(parent) = path.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        match fs::exists(parent) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                if let Err(error) = fs::create_dir_all(parent) {
+                                    toasts.lock().push(Toast::error(format!(
+                                        "Unable to create {:?}",
+                                        parent
+                                    )));
+                                    warn!(
+                                        "Unable to create directory at {:?}: {:?}",
+                                        parent, error
+                                    );
+                                    return;
+                                }
+                            }
+                            Err(error) => {
+                                toasts.lock().push(Toast::error(format!(
+                                    "Unable to check if {:?} exists",
+                                    parent
+                                )));
+                                warn!("Unable to check if {:?} exists: {:?}", parent, error);
+                                return;
+                            }
+                        }
+                    }
+
                     if let Err(error) = fs::write(&path, contents()) {
                         toasts
                             .lock()

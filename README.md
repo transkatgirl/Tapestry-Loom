@@ -49,8 +49,8 @@ Changes:
 - Added token entropy calculation
 - Substantial UI improvements
 	- Overhauled editor subviews
-	- Improved file manager sorting
 	- Various UI/UX tweaks
+- Improved file manager sorting
 - Improved node & token modification tracking
 - Improved text rendering & font loading
 - Improved autoscroll behavior
@@ -59,7 +59,7 @@ Changes:
 - Fixed generation bugs
 - Fixed tokenization bugs
 - Fixed seriation bugs
-- Fixed UI bugs
+- Fixed various UI bugs
 - Fixed `migration-assistant` bugs
 	- **It is strongly recommended that you re-run `migration-assistant` on any migrated weaves.**
 - Updated `migration-assistant`
