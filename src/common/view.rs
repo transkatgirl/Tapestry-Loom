@@ -243,17 +243,6 @@ where
 
         for tile_id in self.pane_list.iter().copied() {
             if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
-                && pane.closable(&self.behavior.shared)
-                && !pane.check_close(&mut self.behavior.shared)
-            {
-                would_close = false;
-                break;
-            }
-        }
-
-        for tile_id in self.pane_list.iter().copied() {
-            if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
-                && !pane.closable(&self.behavior.shared)
                 && !pane.check_close(&mut self.behavior.shared)
             {
                 would_close = false;
@@ -262,8 +251,23 @@ where
         }
 
         if would_close {
+            for tile_id in self.pane_list.iter().copied() {
+                if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
+                    && pane.closable(&self.behavior.shared)
+                {
+                    if pane.close(&mut self.behavior.shared) {
+                        self.tree.remove_recursively(tile_id);
+                    } else {
+                        warn!("View {:?} allowed check_close() but not close()", tile_id);
+                        would_close = false;
+                    }
+                }
+            }
+
             for tile_id in self.pane_list.drain(..) {
-                if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id) {
+                if let Some(Tile::Pane(pane)) = self.tree.tiles.get_mut(tile_id)
+                    && !pane.closable(&self.behavior.shared)
+                {
                     if pane.close(&mut self.behavior.shared) {
                         self.tree.remove_recursively(tile_id);
                     } else {
