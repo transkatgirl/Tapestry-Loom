@@ -55,7 +55,7 @@ impl TreeListView {
                             node.id,
                             ui,
                             "\u{E852} Child",
-                            true,
+                            node.active,
                         );
                     });
                     continue;
@@ -124,7 +124,7 @@ impl TreeListView {
                                         omitted_parent,
                                         ui,
                                         "\u{E852} Parent",
-                                        true,
+                                        node.active,
                                     );
                                 });
                             }
