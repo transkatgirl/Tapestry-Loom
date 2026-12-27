@@ -244,7 +244,7 @@ impl App {
         let app = Self {
             container: ViewContainer::new(
                 Tree::new(Id::unique("global-tree"), root, tiles),
-                AppShared::new(runtime, storage_dir, Toasts::new(), cc.storage.unwrap())?,
+                AppShared::new(runtime, storage_dir, cc.storage.unwrap())?,
                 Some(Box::new(|shared| Pane::Editor(Editor::new(None, shared)))),
             ),
             new_panes: Vec::with_capacity(1),
@@ -398,18 +398,10 @@ impl AppShared {
     fn new(
         runtime: Arc<Runtime>,
         storage_dir: PathBuf,
-        mut toasts: Toasts,
         storage: &dyn eframe::Storage,
     ) -> Result<Self, anyhow::Error> {
         let settings = if let Some(data) = storage.get_string("settings") {
-            match Settings::deserialize(&data) {
-                Ok(settings) => settings,
-                Err(error) => {
-                    toasts.error("Settings deserialization failed");
-                    error!("Settings deserialization failed: {error:#?}");
-                    Settings::default()
-                }
-            }
+            Settings::deserialize(&data)?
         } else {
             Settings::default()
         };
@@ -426,7 +418,7 @@ impl AppShared {
             runtime,
             storage_dir,
             async_toasts,
-            toasts,
+            toasts: Toasts::new(),
             inference,
             settings,
             shortcuts: Shortcuts::default(),
