@@ -304,6 +304,10 @@ impl eframe::App for App {
         if self.container.is_empty() {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
+
+        if !ctx.has_requested_repaint() {
+            ctx.request_repaint_after(self.auto_save_interval() + Duration::from_millis(100));
+        }
     }
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let refresh_rate = ui.input(|input| {
@@ -437,7 +441,7 @@ impl AppShared {
             fs_needs_refresh: false,
         })
     }
-    fn logic(&mut self, ctx: &Context, mut add_pane: impl FnMut(Pane)) {
+    fn logic(&mut self, _ctx: &Context, mut add_pane: impl FnMut(Pane)) {
         if !self.load_document_queue.is_empty() {
             let queue = Vec::from_iter(self.load_document_queue.drain(..));
 
@@ -453,10 +457,6 @@ impl AppShared {
                     add_pane(Pane::Editor(Editor::new(Some(path), self)));
                 }
             }
-        }
-
-        if !ctx.has_requested_repaint() {
-            ctx.request_repaint_after(self.settings.documents.save_interval);
         }
     }
     fn ui(&mut self, ui: &mut Ui) {
