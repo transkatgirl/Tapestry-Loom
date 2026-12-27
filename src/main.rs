@@ -455,7 +455,7 @@ impl AppShared {
             }
         }
 
-        if !self.open_documents.is_empty() && !ctx.has_requested_repaint() {
+        if !ctx.has_requested_repaint() {
             ctx.request_repaint_after(self.settings.documents.save_interval);
         }
     }
