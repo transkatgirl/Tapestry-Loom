@@ -22,7 +22,7 @@ impl Default for DocumentSettings {
 
 impl Edit<SettingsShared<'_>> for DocumentSettings {
     fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
-        let location_hover_text = "Changes the root path used for working with disk-backed documents.\n\nFile paths are abbreviated to be relative to the root location whenever possible.";
+        let location_hover_text = "Changes the root path used by this application.\n\nFile paths are abbreviated to be relative to the root location whenever possible.";
 
         let location_label = ui
             .label("Root location:")
@@ -46,7 +46,7 @@ impl Edit<SettingsShared<'_>> for DocumentSettings {
                     .suffix("s")
                     .text("Autosave interval"),
             )
-            .on_hover_text("Disk-backed documents are saved at fixed intervals based on this setting.\n\nIn addition to saving at fixed intervals, documents will always be saved on application close.")
+            .on_hover_text("Weaves are saved at fixed intervals based on this setting.\n\nIn addition to saving at fixed intervals, documents will always be saved on application close.")
             .changed()
         {
             self.save_interval = Duration::from_secs_f32(save_interval);
