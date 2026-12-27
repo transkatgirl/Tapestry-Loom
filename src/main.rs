@@ -68,10 +68,7 @@ fn main() -> Result<(), anyhow::Error> {
                 .with_icon(Arc::new(IconData::default())),
             persist_window: true,
             persistence_path: Some(storage_dir.join("app.ron")),
-            #[cfg(feature = "system-fonts")]
             system_font_fallback: true,
-            #[cfg(not(feature = "system-fonts"))]
-            system_font_fallback: false,
             wgpu_options: WgpuConfiguration::default().with_surface_config(SurfaceConfig {
                 present_mode: PresentMode::AutoNoVsync,
                 desired_maximum_frame_latency: Some(1),
@@ -192,29 +189,9 @@ impl App {
                 },
             ],
         });
-        #[cfg(not(feature = "system-fonts"))]
         cc.egui_ctx.add_font(FontInsert {
-            name: "noto-color-emoji".to_owned(),
-            data: FontData::from_static(include_bytes!("../fonts/NotoColorEmoji-Regular.ttf")),
-            families: vec![
-                InsertFontFamily {
-                    family: FontFamily::Proportional,
-                    priority: FontPriority::Lowest,
-                },
-                InsertFontFamily {
-                    family: FontFamily::Monospace,
-                    priority: FontPriority::Lowest,
-                },
-                InsertFontFamily {
-                    family: FontFamily::Name("MonospaceUI".into()),
-                    priority: FontPriority::Lowest,
-                },
-            ],
-        });
-        #[cfg(not(feature = "system-fonts"))]
-        cc.egui_ctx.add_font(FontInsert {
-            name: "unifontex".to_owned(),
-            data: FontData::from_static(include_bytes!("../fonts/UnifontExMono.ttf")),
+            name: "blobmoji2".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/BlobMoji2-COLRv1.ttf")),
             families: vec![
                 InsertFontFamily {
                     family: FontFamily::Proportional,
