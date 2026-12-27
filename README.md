@@ -129,13 +129,13 @@ Please [consider donating](https://github.com/sponsors/transkatgirl) to help fun
 ### Milestone 0
 
 - [ ] Finish reviewing changes between rewrite and main
-- [ ] Improve application quit flow
 - [ ] Write documentation for rewrite
 - [ ] Push rewrite to main
 - [ ] Release version 0.14.0
 
 ### Milestone 1
 
+- [ ] **Improve application quit flow**
 - [ ] Update List view truncated items and node button actions to be fully DAG-aware
 - [ ] Add document context menu
 - [ ] Activate duplicates whenever original node was active
