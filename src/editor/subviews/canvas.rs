@@ -52,7 +52,11 @@ impl Metrics {
                 })
                 .atom_layout
                 .frame
-                .inner_margin
+                .stroke(Stroke::new(
+                    ui.visuals().widgets.inactive.fg_stroke.width * 1.5,
+                    Color32::TRANSPARENT,
+                ))
+                .total_margin()
                 .sum(),
         }
     }
