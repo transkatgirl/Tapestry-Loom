@@ -8,7 +8,7 @@ use std::{
 
 use eframe::egui::{
     Align, Button, CollapsingHeader, Color32, Direction, FontFamily, Frame, Layout, Pos2, Rect,
-    Response, Rgba, RichText, ScrollArea, Sense, Stroke, TextFormat, TextStyle, TextWrapMode, Ui,
+    Response, RichText, ScrollArea, Sense, Stroke, TextFormat, TextStyle, TextWrapMode, Ui,
     UiBuilder, Vec2,
     containers::menu::SubMenuButton,
     text::{ByteIndex, LayoutJob, LayoutSection},
@@ -1050,7 +1050,7 @@ impl WeaveUi {
         let fill = if node.active
             && let Some(color) = self.node_color(ui, node)
         {
-            Rgba::from(multiply_color_alpha(color, 0.2)).into()
+            overlay_colors(base_fill, color, 0.2)
         } else if is_hovered {
             hover_fill
         } else {
