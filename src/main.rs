@@ -43,7 +43,7 @@ mod inference;
 mod settings;
 
 const APP_NAME: &str = "Tapestry Loom";
-const DEFAULT_LOG_FILTER: &str = "debug,tapestry_loom=trace,tapestry_loom::inference::openai=debug,winit=info,naga=info,sctk=info,wgpu=info,wgpu_hal=info,wgpu_core=info,tracing::span=info,hyper_util=info,h2=info";
+const DEFAULT_LOG_FILTER: &str = "debug,tapestry_loom=trace,winit=info,naga=info,sctk=info,wgpu=info,wgpu_hal=info,wgpu_core=info,tracing::span=info,hyper_util=info,h2=info";
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
