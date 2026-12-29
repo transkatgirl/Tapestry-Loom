@@ -17,7 +17,7 @@ pub struct InterfaceSettings {
 impl Default for InterfaceSettings {
     fn default() -> Self {
         Self {
-            theme: ThemePreference::default(),
+            theme: ThemePreference::Dark,
             scale: 1.25,
             editor: EditorInterfaceSettings::default(),
         }
