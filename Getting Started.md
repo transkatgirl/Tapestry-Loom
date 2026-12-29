@@ -49,11 +49,35 @@ Tapestry Loom is an implementation of a multiversal graph-based interface called
 
 For those who have never used a Loom or a base model before, we'll start by explaining the common [tree](https://en.wikipedia.org/wiki/Tree_(abstract_data_type))-based Loom, before moving on to the more advanced [DAG](https://en.wikipedia.org/wiki/Directed_acyclic_graph)-based design that Tapestry Loom uses.
 
+<details>
+<summary>What is a base model?</summary>
+
+At a very high level, Large Language Models are trained in multiple steps:
+
+1. "Pre-training", where the model is trained to predict the next token of text (where a token is generally a word or word fragment). LLMs are generally pretrained on a large amount of text, usually originating from webpages.
+2. "Post-training", where the pretrained model undergoes task-specific training. In most major LLMs, this involves training the model to take on an "Assistant" persona.
+
+(In addition, "mid-training" is a new step which is becoming increasingly common. This step is similar to pretraining, but instead of a varied dataset, the model is trained on a smaller, less varied dataset which helps the model transition between pretraining and posttraining.)
+
+For our purposes, a base model is a LLM which has *only* undergone pretraining and acts as a pure text predictor.
+
+However, as posttrained LLMs have become increasingly popular, the term "base model" often takes on other meanings in some contexts. Midtrained or posttrained models are often referred to as "base" models, despite being substantially worse at general-purpose next-token-prediction tasks.
+</details>
+
 #### Tree-based Looms
 
-TODO
+Here's how you'd generally use a tree-based Loom with a base model:
+
+1. You start with a snippet of text that you would like the model to complete. This makes up the "root" node of the tree.
+2. The model generates multiple possible completions ("child" nodes) from this node, and you select whichever completion you prefer the most.
+	- If you don't like any of the completions, you can add a handwritten child node.
+3. You generate further completions from the selected child node, and the cycle repeats.
+
+Through this process, you slowly build out a tree of possibilities, with your selected node determining the document's current text.
 
 #### DAG-based Looms
+
+TODO
 
 ### Using the Tree and \(Text\) Editor
 
@@ -79,14 +103,14 @@ In this section, we'll explore the power user features of Tapestry Loom.
 
 ### Debug logging
 
-Running Tapestry Loom in a console window can provide you with additional debugging information and more detailed error messages (the error messages shown in the application are often shortened to be more legible on the limited screen space available).
+Running Tapestry Loom in a console window can provide you with additional debugging information and more detailed error messages.
 
-Compiling Tapestry Loom from source code in debug mode (so, without the `--release` flag) will enable the following features:
+Compiling Tapestry Loom from source code in debug mode (without the `--release` flag) will enable the following:
 - Trace-level logging (useful if you need to see the exact inputs/outputs of a model request).
 - Displaying the application's storage directory at the bottom of the Settings view
 - Additional assertions to catch invalid application states earlier
 
-In addition, due to platform-specific limitations, debug mode is required to use console logging on Windows.
+In addition, if you are on Windows, debug mode is required to use console logging.
 
 ## Thank you
 
