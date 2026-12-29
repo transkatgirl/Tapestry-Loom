@@ -71,19 +71,28 @@ Here's how you'd generally use a tree-based Loom with a base model:
 1. You start with a snippet of text that you would like the model to complete. This makes up the "root" node of the tree.
 2. The model generates multiple possible completions ("child" nodes) from this node, and you select whichever completion you prefer the most.
 	- If you don't like any of the completions, you can add a handwritten child node.
-3. You generate further completions from the selected child node, and the cycle repeats.
+3. You generate further completions from the selected node, and the cycle repeats.
 
 Through this process, you slowly build out a tree of possibilities, with your selected node determining the document's current text.
 
 #### DAG-based Looms
 
-TODO
+Tree-based Looms have one major limitation: They cannot cleanly represent edits to past nodes, such as those done by the user, a FIM base model (such as Deepseek V3 or newer), or Masked Language Models (such as BERT).
 
-### Using the Tree and \(Text\) Editor
+Most Loom implementations work around this by either allowing node contents to be edited or by allowing nodes to contain textual diffs (similar to Git). However, this limitation can be avoided entirely by representing the document as a Directed Acyclic Graph.
+
+Here's how a DAG-based Loom differs from a tree-based Loom:
+- Instead of a single active node, the document's current text is determined based on the active *path* through the document.
+- Nodes can have multiple parents, allowing there to be multiple options which can be taken without changing the end of a path.
+	- Connections between nodes cannot create cycles.
+
+This may sound complex, but experiencing it hands-on makes it easier to grasp.
+
+### Using the Canvas and \(Text\) Editor subviews
+
+### Using the Tree subview
 
 ### Using the Bookmarks subview
-
-### Using the Canvas and Graph subviews
 
 ### Saving your weave to disk
 
