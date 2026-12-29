@@ -1801,18 +1801,16 @@ impl WeaveUi {
         }
 
         if let Creator::Model(Some(model)) = &node.contents.creator {
-            if let Some(seed) = model.seed
-                && modifier_pressed
-            {
-                ui.label(format!("seed: {}", seed));
-            }
             if let Some(finish_reason) = &model.finish_reason {
                 ui.label(format!("finish_reason: {}", finish_reason));
             }
-            if let Some(system_fingerprint) = &model.system_fingerprint
-                && modifier_pressed
-            {
-                ui.label(format!("system_fingerprint: {}", system_fingerprint));
+            if modifier_pressed {
+                if let Some(seed) = model.seed {
+                    ui.label(format!("seed: {}", seed));
+                }
+                if let Some(system_fingerprint) = &model.system_fingerprint {
+                    ui.label(format!("system_fingerprint: {}", system_fingerprint));
+                }
             }
         }
 
