@@ -16,7 +16,7 @@ This is a work-in-progress rewrite; See the `main` branch for the stable version
 
 ## Known issues
 
-- Some documents may cause the text editor to render token boundaries incorrectly
+- Some weaves may cause the text editor to render token boundaries incorrectly
 	- This is due to a bug in egui regarding textedit underline rendering
 - UI state for closed weaves persists in memory after the weave editor UI is closed, creating a very slow memory leak
 	- This is due to a limitation of egui
@@ -32,14 +32,14 @@ If you are experiencing an issue not listed here or in this [repository's active
 > [!WARNING]
 > Weaves opened in Tapestry Loom v0.14 cannot be read by older versions. **It is strongly recommended that you back up your weaves before upgrading.**
 
-Tapestry Loom v0.14 Alpha is a complete rewrite done to add DAG-based functionality. Documents and settings from pre-v0.14 versions are backwards compatible (if you encounter any problems, please file an issue).
+Tapestry Loom v0.14 Alpha is a complete rewrite done to add DAG-based functionality. Weaves and settings from pre-v0.14 versions are backwards compatible (if you encounter any problems, please file an issue).
 
 Changes:
 - Complete rewrite of Tapestry Loom and accompanying tools
-- New DAG-based document format
+- New DAG-based weave format
 	- Substantially improved functionality while reducing filesize
 		- Counterfactual logprobs are always saved
-	- Reworked activation semantics to better fit DAG based documents
+	- Reworked activation semantics to better fit DAG based weaves
 - Added client-side tokenization, replacing `tapestry-tokenize`
 - Added token entropy calculation
 - Substantial UI improvements
