@@ -70,7 +70,6 @@ Changes:
 > [!IMPORTANT]
 > This application is a work in progress; Please make backups and [report any bugs that you find](https://github.com/transkatgirl/Tapestry-Loom/issues).
 
-<!--
 ### Binary releases
 
 Compiled binaries can be found on the [releases page](https://github.com/transkatgirl/Tapestry-Loom/releases).
@@ -82,7 +81,6 @@ Before using the app, you will need to run the following CLI command in the extr
 ```bash
 xattr -d com.apple.quarantine tapestry*
 ```
--->
 
 ### Compiling from source
 
@@ -157,7 +155,7 @@ If you plan on using seriation, [EmbeddingGemma 2](https://huggingface.co/ggml-o
 
 KoboldCpp is not recommended due to a lack of request queuing and a poor implementation of logprobs (the number of requested logprobs is entirely ignored).
 
-LM Studio is not recommended due to a lack of support for logprobs.
+LM Studio is not recommended due to a history of past issues with base model inference.
 
 See [llama-server.sh](./llama-server.sh) (and [embeddings-server.sh](./embeddings-server.sh) if you plan on using seriation) for the recommended CLI arguments for [llama-server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).
 
