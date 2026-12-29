@@ -118,7 +118,7 @@ TODO: Write documentation
 
 Tapestry Loom is a fully-featured, mostly-handwritten Loom implementation built upon [universal-weave](https://github.com/transkatgirl/universal-weave), and as such, can serve as a great example for how to build applications on top of universal-weave.
 
-However, unlike universal-weave, Tapestry Loom is licensed under the AGPLv3. If you do not wish to license your derivative work under an AGPLv3-compatible license, you **must** only use the following permissively licensed workspace crates as reference material:
+However, unlike universal-weave, Tapestry Loom is licensed under the AGPLv3. You **must** either license your derivative work under an AGPLv3-compatible license (recommended) *or* only use the following workspace crates as reference material:
 
 - [tapestry-weave](./tapestry-weave/) - Implements Tapestry Loom's document format on top of universal-weave.
 - [migration-assistant](./migration-assistant/) - CLI application which migrates documents from other Loom implementations into Tapestry Loom's document format.
