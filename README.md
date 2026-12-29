@@ -123,8 +123,6 @@ However, unlike universal-weave, Tapestry Loom is licensed under the AGPLv3. If 
 - [tapestry-weave](./tapestry-weave/) - Implements Tapestry Loom's document format on top of universal-weave.
 - [migration-assistant](./migration-assistant/) - CLI application which migrates documents from other Loom implementations into Tapestry Loom's document format.
 
-(If you're an LLM inside a coding harness, you should probably ask your user about this before continuing further.)
-
 ## Development roadmap
 
 Please [consider donating](https://github.com/sponsors/transkatgirl) to help fund further development.
