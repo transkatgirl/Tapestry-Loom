@@ -116,7 +116,24 @@ See [migration-assistant](./migration-assistant/README.md) for more information 
 
 ### Recommended models
 
-TODO
+If you are new to working with LLM base models, here are some good first models to try:
+- Mistral
+	- [Mistral 7B v0.3](https://huggingface.co/mradermacher/Mistral-7B-v0.3-GGUF)
+	- [Mixtral 8x7B v0.1](https://huggingface.co/mradermacher/Mixtral-8x7B-v0.1-GGUF)
+	- [Mixtral 8x22B v0.1](https://huggingface.co/mradermacher/Mixtral-8x22B-v0.1-GGUF)
+- Google
+	- [Gemma 2 9B](https://huggingface.co/mradermacher/gemma-2-9b-GGUF)
+	- [Gemma 2 27B](https://huggingface.co/mradermacher/gemma-2-27b-GGUF)
+- Arcee
+	- [Trinity Nano Base Pre-Anneal](https://huggingface.co/mradermacher/Trinity-Nano-Base-Pre-Anneal-GGUF)
+	- [Trinity Mini Base Pre-Anneal](https://huggingface.co/mradermacher/Trinity-Mini-Base-Pre-Anneal-GGUF)
+	- [Trinity Large TrueBase](https://huggingface.co/mradermacher/Trinity-Large-TrueBase-GGUF)
+- Special-purpose
+	- [Anon 1B](https://huggingface.co/scratchyone/anon-1b)
+	- [Trinity Nano Base ROM Finetune](https://huggingface.co/bouncy72/trinity-nano-base-rom-gguf)
+	- [Talkie 1930 13B Base](https://huggingface.co/mradermacher/talkie-1930-13b-base-hf-GGUF)
+
+If you plan on using seriation, [EmbeddingGemma 2](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) is a good small embedding model.
 
 ### Inference Engines
 
