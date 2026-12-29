@@ -143,7 +143,6 @@ If you plan on using seriation, [EmbeddingGemma 2](https://huggingface.co/ggml-o
 - /v1/completions
 	- `return_token_ids` = `true`
 		- Optional; Allows reuse of output token IDs. However, (unlike llama.cpp) token IDs are only returned for the selected token, not for all top_logprobs.
-		- Must be removed when using `echo` = `true`
 - /v1/chat/completions
 	- `continue_final_message` = `true`
 	- `add_generation_prompt` = `false`
