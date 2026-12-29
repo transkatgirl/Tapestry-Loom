@@ -106,13 +106,52 @@ cargo build --release --locked --workspace
 
 ## Usage
 
-<!--
 See [Getting Started](./Getting%20Started.md) for more information on how to use the application.
 
 The rest of this README covers the usage of external tools which Tapestry Loom can interface with.
--->
 
-TODO: Write documentation
+### Migrating weaves from other Loom implementations
+
+See [migration-assistant](./migration-assistant/README.md) for more information on how to migrate weaves from other Loom implementations to Tapestry Loom.
+
+#### Recommended models
+
+TODO
+
+### Inference Engines
+
+[llama.cpp](https://github.com/ggml-org/llama.cpp)'s llama-server is recommended, as it has been confirmed to work properly with *all* of the features within Tapestry Loom (except [returning prompt logprobs](https://github.com/ggml-org/llama.cpp/pull/27537)).
+
+[vLLM](https://vllm.ai) requires additional request arguments to work properly with Tapestry Loom:
+- /v1/completions
+	- `return_token_ids` = `true`
+		- Optional; Allows reuse of output token IDs. However, (unlike llama.cpp) token IDs are only returned for the selected token, not for all top_logprobs.
+		- Must be removed when using `echo` = `true`
+- /v1/chat/completions
+	- `continue_final_message` = `true`
+	- `add_generation_prompt` = `false`
+
+**Ollama should *not* be used** due to [bad sampling settings](https://docs.ollama.com/modelfile#valid-parameters-and-values) which [cannot be overridden in API requests](https://github.com/ollama/ollama/issues/11325), along with a lack of available base models.
+
+KoboldCpp is not recommended due to a lack of request queuing and a poor implementation of logprobs (the number of requested logprobs is entirely ignored).
+
+LM Studio is not recommended due to a lack of support for logprobs.
+
+See [llama-server.sh](./llama-server.sh) (and [embeddings-server.sh](./embeddings-server.sh) if you plan on using seriation) for the recommended CLI arguments for [llama-server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).
+
+If you are running these scripts on the same device as Tapestry Loom, you do not need to explicitly specify an endpoint URL when filling out the built-in templates.
+
+### Inference providers
+
+Most inference providers support OpenAI-compatible clients and should work with minimal configuration.
+
+However, every inference provider implements OpenAI compatibility in their own way, which may cause unexpected issues. Known issues with popular inference providers are listed below:
+
+- OpenRouter
+	- Logprobs are not supported, even if the underlying provider supports them
+		- In addition, some providers on OpenRouter will return errors if `logprobs` is included as a request argument
+- Featherless
+	- Logprobs are not supported
 
 ### As a reference application
 

@@ -221,8 +221,8 @@ fn default_parameters(endpoint: &str, logprobs: &[(&str, &str)]) -> Vec<(String,
         ("max_tokens".to_string(), "10".to_string()),
     ];
 
-    // OpenRouter doesn't handle logprobs properly
-    if !endpoint.contains("openrouter.ai/api/v1") {
+    // Some providers don't handle logprobs properly
+    if !(endpoint.contains("openrouter.ai/api/v1") || endpoint.contains("api.featherless.ai/v1")) {
         parameters.extend(
             logprobs
                 .iter()
@@ -351,6 +351,10 @@ impl OpenAICompletionsConfig {
 
         CollapsingHeader::new("Tokenization")
             .id_salt(id)
+            .default_open(
+                self.attachments.contains("tokenizer.json")
+                    || self.attachments.contains("tokenizer_config.json"),
+            )
             .show(ui, |ui| {
                 if self.attachments.ui(
                     shared,
