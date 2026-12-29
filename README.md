@@ -114,7 +114,7 @@ The rest of this README covers the usage of external tools which Tapestry Loom c
 
 See [migration-assistant](./migration-assistant/README.md) for more information on how to migrate weaves from other Loom implementations to Tapestry Loom.
 
-#### Recommended models
+### Recommended models
 
 TODO
 
