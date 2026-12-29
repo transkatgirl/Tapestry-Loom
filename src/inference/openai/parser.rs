@@ -174,11 +174,10 @@ fn parse_item(mut json: Map<String, Value>) -> Option<ResponseItem> {
             && !parsed_logprobs.is_empty()
         {
             parsed_logprobs.iter_mut().for_each(|token| {
-                if token.counterfactual.len() > MAX_COUNTERFACTUAL {
+                if token.counterfactual.len() >= MAX_COUNTERFACTUAL {
                     token.entropy =
                         CounterfactualToken::calculate_entropy(token.counterfactual.iter())
                             .map(|e| e as f32);
-
                     token.truncate_counterfactual(MAX_COUNTERFACTUAL);
                 }
             });
