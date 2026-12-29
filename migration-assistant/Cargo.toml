@@ -5,7 +5,7 @@ authors = [
 	"transkatgirl",
 ]
 homepage = "https://github.com/transkatgirl/Tapestry-Loom"
-license = "Unlicense"
+license = "AGPL-3.0-or-later"
 description = "A tool for converting weaves from other Loom implementations into the Tapestry Loom weave format."
 edition = "2024"
 
