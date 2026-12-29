@@ -44,6 +44,7 @@ Changes:
 - Complete rewrite of Tapestry Loom and accompanying tools
 - New DAG-based document format
 	- Substantially improved functionality while reducing filesize
+		- Counterfactual logprobs are always saved
 	- Reworked activation semantics to better fit DAG based documents
 - Added client-side tokenization, replacing `tapestry-tokenize`
 - Added token entropy calculation
@@ -81,6 +82,8 @@ Before using the app, you will need to run the following CLI command in the extr
 ```bash
 xattr -d com.apple.quarantine tapestry*
 ```
+
+Alternatively, you can [disable Gatekeeper](https://macreports.com/how-to-disable-gatekeeper-on-mac-and-enable-the-anywhere-option-for-installing-any-software/).
 
 ### Compiling from source
 
