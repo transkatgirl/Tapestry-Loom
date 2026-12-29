@@ -1861,12 +1861,14 @@ impl WeaveUi {
             }
         }
 
-        ui.label(
-            node.contents
-                .timestamp
-                .strftime("%m/%d/%Y %I:%M:%S %p")
-                .to_string(),
-        );
+        if node.contents.timestamp != Zoned::default() {
+            ui.label(
+                node.contents
+                    .timestamp
+                    .strftime("%m/%d/%Y %I:%M:%S %p")
+                    .to_string(),
+            );
+        }
     }
     pub fn token_tooltip(
         &mut self,

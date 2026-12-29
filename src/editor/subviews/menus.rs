@@ -1,5 +1,5 @@
 use eframe::egui::{Context, Frame, ScrollArea, TextEdit, Ui, WidgetText};
-use tapestry_weave::universal_weave::MetadataWeave;
+use tapestry_weave::{jiff::Zoned, universal_weave::MetadataWeave};
 
 use crate::{
     common::{ui::config_map, view::View},
@@ -91,14 +91,23 @@ impl View<EditorShared> for InfoView {
 
                                     for conversion in &metadata.converted_from {
                                         ui.label(format!(
-                                            "\t- {}{} ({})\n\t\t- Using {}{}",
+                                            "\t- {}{}{}\n\t\t- Using {}{}",
                                             conversion.source,
                                             conversion
                                                 .source_version
                                                 .as_ref()
                                                 .map(|version| format!(" v{version}"))
                                                 .unwrap_or_default(),
-                                            conversion.timestamp.strftime("%m/%d/%Y %I:%M:%S %p"),
+                                            if conversion.timestamp != Zoned::default() {
+                                                format!(
+                                                    " ({})",
+                                                    conversion
+                                                        .timestamp
+                                                        .strftime("%m/%d/%Y %I:%M:%S %p")
+                                                )
+                                            } else {
+                                                String::new()
+                                            },
                                             if conversion.is_converter_native() {
                                                 "Tapestry Loom"
                                             } else {
