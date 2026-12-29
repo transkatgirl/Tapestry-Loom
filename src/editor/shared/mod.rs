@@ -194,7 +194,9 @@ impl EditorShared {
             };
 
             // includes Shortcuts::ApplyTextChanges
-            if !shortcuts.is_empty() || !shared.shortcuts.global.is_empty() {
+            if !shortcuts.is_empty()
+            /* || !shared.shortcuts.global.is_empty() */
+            {
                 self.ui.apply_actions(weave);
             }
 
