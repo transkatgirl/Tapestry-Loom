@@ -18,20 +18,14 @@ This is a work-in-progress rewrite; See the `main` branch for the stable version
 
 - Some documents may cause the text editor to render token boundaries incorrectly
 	- This is due to a bug in egui regarding textedit underline rendering
+- UI state for closed weaves persists in memory after the weave editor UI is closed, creating a very slow memory leak
+	- This is due to a limitation of egui
 - Node operations in some views are not fully aware of view state
 	- This will be addressed in a future release
 - Automatic node expansion does not analyze alternate paths
 	- This will be addressed in a future release
-<!--
-UNTESTED old issues:
-- UI state for closed weaves persists in memory after the weave editor UI is closed, creating a slow memory leak
-	- This is due to a bug in egui
-- CPU usage is high when the window is not visible and not minimized
-	- This is due to a [bug in egui](https://github.com/emilk/egui/issues/7776)
--->
-<!--
+
 If you are experiencing an issue not listed here or in this [repository's active issues](https://github.com/transkatgirl/Tapestry-Loom/issues), please file an issue so that it can be fixed.
--->
 
 ## Changes
 
