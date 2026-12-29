@@ -33,6 +33,7 @@ eframe = { version = "0.38.1", features = [
 	"wgpu",
 	"x11",
 ], default-features = false }
+winit = "0.30.13" # Version copied from egui repo; Default features are required for correct window decorations on Linux
 env_logger = { version = "0.11.13", features = [
 	"auto-color",
 	"humantime",
