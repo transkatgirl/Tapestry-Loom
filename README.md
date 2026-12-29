@@ -1,6 +1,6 @@
 # Tapestry Loom
 
-A power user focused interface for LLM base models, inspired by the designs of [loom](https://github.com/socketteer/loom), [loomsidian](https://github.com/cosmicoptima/loom), [exoloom](https://exoloom.io), [logitloom](https://github.com/vgel/logitloom), [bonsai (never released)](https://youtu.be/xDPKR271jas), [wool](https://github.com/lyramakesmusic/wool), and [mikupad](https://github.com/lmg-anon/mikupad). Can serve as a fully-featured reference application for [universal-weave](https://github.com/transkatgirl/universal-weave).
+A power user focused interface for LLM base models, inspired by the designs of [loom](https://github.com/socketteer/loom), [loomsidian](https://github.com/cosmicoptima/loom), [exoloom](https://exoloom.io), [logitloom](https://github.com/vgel/logitloom), [bonsai (never released)](https://youtu.be/xDPKR271jas), [wool](https://github.com/lyramakesmusic/wool), and [mikupad](https://github.com/lmg-anon/mikupad).
 
 <!--
 <details>
@@ -113,6 +113,17 @@ The rest of this README covers the usage of external tools which Tapestry Loom c
 -->
 
 TODO: Write documentation
+
+### As a reference application
+
+Tapestry Loom is a fully-featured, mostly-handwritten Loom implementation built upon [universal-weave](https://github.com/transkatgirl/universal-weave), and as such, can serve as a great example for how to build applications on top of universal-weave.
+
+However, unlike universal-weave, Tapestry Loom is licensed under the AGPLv3. If you do not wish to license your derivative work under an AGPLv3-compatible license, you **must** only use the following permissively licensed workspace crates as reference material:
+
+- [tapestry-weave](./tapestry-weave/) - Implements Tapestry Loom's document format on top of universal-weave.
+- [migration-assistant](./migration-assistant/) - CLI application which migrates documents from other Loom implementations into Tapestry Loom's document format.
+
+(If you're an LLM inside a coding harness, you should probably ask your user about this before continuing further.)
 
 ## Development roadmap
 
