@@ -8,7 +8,7 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 use ulid::Ulid;
 
 use crate::{
@@ -175,6 +175,7 @@ impl OpenAICompletionsTemplate {
             ),
             parameters: model_parameters(&self.model),
             headers: default_headers(&self.api_key),
+            send_seed: true,
             attachments: ModelAttachments::default(),
             tokenizer: OpenAITokenizerSettings::default(),
         })
@@ -264,8 +265,13 @@ fn build_body(
     endpoint_parameters: &[(String, String)],
     request: &EndpointRequest,
     top_keys: &[&str],
+    seed: Option<u32>, // llama.cpp only supports 32-bit seeds
 ) -> (Map<String, Value>, CompletionOptions) {
     let mut body = Map::with_capacity(2 + request.parameters.len() + endpoint_parameters.len());
+
+    if let Some(seed) = seed {
+        body.insert("seed".to_string(), Value::Number(Number::from(seed)));
+    }
 
     build_json_object(&mut body, endpoint_parameters);
     build_json_object(&mut body, &request.parameters);
@@ -318,6 +324,9 @@ pub struct OpenAICompletionsConfig {
     endpoint: String,
     parameters: Vec<(String, String)>,
     headers: Vec<(String, String)>,
+
+    #[serde(default)]
+    send_seed: bool,
 
     #[serde(default)]
     attachments: ModelAttachments,
@@ -380,7 +389,10 @@ impl OpenAICompletionsConfig {
                 {
                     self.tokenizer.ui(ui);
                 }
-            });
+            }).header_response.on_hover_text("Configures client-side tokenization. This allows the model's output token IDs to be reused, which is heavily recommended if you're working with non-ASCII characters.");
+
+        ui.checkbox(&mut self.send_seed, "Generate seed on client")
+            .on_hover_text("Controls whether or not the sampling seed is generated on the client side. Disable this if your inference backend does not support the seed parameter.");
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);
 
@@ -403,7 +415,12 @@ impl OpenAICompletionsConfig {
     ) -> Result<Vec<EndpointResponse>, anyhow::Error> {
         let headers = build_headers(&self.headers)?;
 
-        let (mut body, options) = build_body(&self.parameters, &request, &["logprobs"]);
+        let (mut body, options) = build_body(
+            &self.parameters,
+            &request,
+            &["logprobs"],
+            self.send_seed.then(|| cache.new_seed()),
+        );
 
         if self.attachments.contains("tokenizer.json")
             && self.attachments.contains("tokenizer_config.json")
@@ -524,8 +541,12 @@ impl OpenAIChatCompletionsConfig {
 
         let headers = build_headers(&self.headers)?;
 
-        let (mut body, mut options) =
-            build_body(&self.parameters, &request, &["top_logprobs", "logprobs"]);
+        let (mut body, mut options) = build_body(
+            &self.parameters,
+            &request,
+            &["top_logprobs", "logprobs"],
+            None,
+        );
 
         options.echo = false;
 

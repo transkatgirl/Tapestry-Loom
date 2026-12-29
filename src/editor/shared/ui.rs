@@ -1761,6 +1761,8 @@ impl WeaveUi {
     pub fn node_tooltip(&mut self, node: &TapestryNode, ui: &mut Ui) {
         ui.set_max_width(ui.spacing().tooltip_width);
 
+        let modifier_pressed = ui.input(|i| i.modifiers.any());
+
         let color = self.creator_color(ui, node);
 
         match &node.contents.creator {
@@ -1799,7 +1801,9 @@ impl WeaveUi {
         }
 
         if let Creator::Model(Some(model)) = &node.contents.creator {
-            if let Some(seed) = model.seed {
+            if let Some(seed) = model.seed
+                && modifier_pressed
+            {
                 ui.label(format!("seed: {}", seed));
             }
             if let Some(finish_reason) = &model.finish_reason {
@@ -1816,7 +1820,7 @@ impl WeaveUi {
             && mean_logprob.is_finite()
             && cum_logprob.is_finite()
         {
-            if ui.input(|i| i.modifiers.any()) {
+            if modifier_pressed {
                 ui.label(format!(
                     "logprobs: (μ = {:.4} ({:.2}%), sum = {:.4}, n = {})",
                     mean_logprob,
@@ -1824,12 +1828,16 @@ impl WeaveUi {
                     cum_logprob,
                     tokens
                 ));
-            }
 
-            if let Some(mean_entropy) = node.contents.content.calculate_average_entropy()
-                && mean_entropy.is_finite()
-            {
-                ui.label(format!("entropy: (μ = {:.4})", mean_entropy));
+                if let Some(mean_entropy) = node.contents.content.calculate_average_entropy()
+                    && mean_entropy.is_finite()
+                {
+                    ui.label(format!(
+                        "entropy: (μ = {:.2} bits ({:.2} nats))",
+                        mean_entropy as f64 / f64::ln(2.0),
+                        mean_entropy
+                    ));
+                }
             }
 
             if let Some((confidence, confidence_k, confidence_n)) =
@@ -1843,7 +1851,7 @@ impl WeaveUi {
             }
         }
 
-        if ui.input(|i| i.modifiers.any()) {
+        if modifier_pressed {
             let parents = format_large_number(node.from.len(), "parent", "parents");
             let children = format_large_number(node.to.len(), "child", "children");
 
@@ -1861,7 +1869,7 @@ impl WeaveUi {
             }
         }
 
-        if node.contents.timestamp != Zoned::default() {
+        if node.contents.timestamp != Zoned::default() || modifier_pressed {
             ui.label(
                 node.contents
                     .timestamp

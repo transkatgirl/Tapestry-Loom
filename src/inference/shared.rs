@@ -4,7 +4,10 @@ use anyhow::anyhow;
 use lru::LruCache;
 use parking_lot::Mutex;
 use reqwest::Response;
-use tapestry_weave::InnerNodeContent;
+use tapestry_weave::{
+    InnerNodeContent,
+    nanorand::{Rng, WyRand},
+};
 use tokio::{sync::Mutex as AsyncMutex, task};
 use ulid::Ulid;
 
@@ -19,6 +22,7 @@ type TokenizerCache = LruCache<Ulid, Arc<Tokenizer>>;
 #[derive(Clone)]
 pub struct InferenceCache {
     storage_dir: PathBuf,
+    rng: Arc<Mutex<WyRand>>,
     embeddings: Arc<Mutex<EmbeddingCache>>,
     tokenizers: Arc<AsyncMutex<TokenizerCache>>,
 }
@@ -27,12 +31,16 @@ impl InferenceCache {
     pub fn new(storage_dir: PathBuf) -> Self {
         Self {
             storage_dir,
+            rng: Arc::new(Mutex::new(WyRand::new())),
             embeddings: Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE))),
             tokenizers: Arc::new(AsyncMutex::new(LruCache::new(TOKENIZER_CACHE_MAX_SIZE))),
         }
     }
     pub fn clear_embeddings(&mut self) {
         self.embeddings = Arc::new(Mutex::new(LruCache::new(EMBEDDING_CACHE_MAX_SIZE)));
+    }
+    pub fn new_seed(&self) -> u32 {
+        self.rng.lock().generate()
     }
     pub async fn embed(
         &self,
