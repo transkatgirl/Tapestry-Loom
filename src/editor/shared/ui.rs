@@ -1809,7 +1809,9 @@ impl WeaveUi {
             if let Some(finish_reason) = &model.finish_reason {
                 ui.label(format!("finish_reason: {}", finish_reason));
             }
-            if let Some(system_fingerprint) = &model.system_fingerprint {
+            if let Some(system_fingerprint) = &model.system_fingerprint
+                && modifier_pressed
+            {
                 ui.label(format!("system_fingerprint: {}", system_fingerprint));
             }
         }
