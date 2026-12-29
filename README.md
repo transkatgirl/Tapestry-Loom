@@ -124,10 +124,15 @@ If you are new to working with LLM base models, here are some good first models 
 - Google
 	- [Gemma 2 9B](https://huggingface.co/mradermacher/gemma-2-9b-GGUF)
 	- [Gemma 2 27B](https://huggingface.co/mradermacher/gemma-2-27b-GGUF)
+- Baidu
+	- [Ernie 5.5 Flash Base](https://huggingface.co/zvnx/ERNIE-5.5-Flash-Base-GGUF)
 - Arcee
 	- [Trinity Nano Base Pre-Anneal](https://huggingface.co/mradermacher/Trinity-Nano-Base-Pre-Anneal-GGUF)
 	- [Trinity Mini Base Pre-Anneal](https://huggingface.co/mradermacher/Trinity-Mini-Base-Pre-Anneal-GGUF)
 	- [Trinity Large TrueBase](https://huggingface.co/mradermacher/Trinity-Large-TrueBase-GGUF)
+- Deepseek
+	- [DeepSeek V4 Flash Base](https://huggingface.co/zvnx/DeepSeek-V4-Flash-Base-GGUF)
+		- Supports FIM
 - Special-purpose
 	- [Anon 1B](https://huggingface.co/scratchyone/anon-1b)
 	- [Trinity Nano Base ROM Finetune](https://huggingface.co/bouncy72/trinity-nano-base-rom-gguf)
