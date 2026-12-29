@@ -391,7 +391,7 @@ impl OpenAICompletionsConfig {
                 }
             }).header_response.on_hover_text("Configures client-side tokenization. This allows the model's output token IDs to be reused, which is heavily recommended if you're working with non-ASCII characters.");
 
-        ui.checkbox(&mut self.send_seed, "Generate seed on client")
+        ui.checkbox(&mut self.send_seed, "Save seed")
             .on_hover_text("Controls whether or not the sampling seed is generated on the client side. Disable this if your inference backend does not support the seed parameter.");
 
         config_map_group(ui, "Request parameters:", &mut self.parameters, 0.9, 1.1);

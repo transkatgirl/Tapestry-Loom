@@ -42,6 +42,7 @@ Changes:
 	- Reworked activation semantics to better fit DAG based weaves
 - Added client-side tokenization, replacing `tapestry-tokenize`
 - Added token entropy calculation
+- Added seed saving
 - Substantial UI improvements
 	- Overhauled editor subviews
 	- Various UI/UX tweaks
