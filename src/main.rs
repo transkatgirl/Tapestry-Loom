@@ -1,75 +1,89 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
-    cell::RefCell, collections::HashSet, fs, path::PathBuf, rc::Rc, sync::Arc, time::Duration,
+    collections::HashSet,
+    mem,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use eframe::{
-    App, CreationContext, Frame, NativeOptions,
+    CreationContext, NativeOptions, SurfaceConfig, WgpuConfiguration,
     egui::{
-        self, CentralPanel, Context, FontData, FontDefinitions, IconData, Memory, Modal, Sides, Ui,
-        ViewportBuilder, WidgetText,
+        self, CentralPanel, Context, CornerRadius, FontData, FontFamily, FontInsert, FontPriority,
+        FontTweak, IconData, Id, InsertFontFamily, Memory, Rangef, Ui, ViewportBuilder,
+        ViewportCommand, WidgetText, style::ScrollAnimation,
     },
-    epaint::MarginF32,
+    wgpu::PresentMode,
 };
-use egui_notify::Toasts;
-use egui_tiles::{
-    Behavior, Container, SimplificationOptions, Tile, TileId, Tiles, Tree, UiResponse,
-};
+use egui_notify::{Toast, Toasts};
+use egui_tiles::{Tiles, Tree};
 use env_logger::Env;
-use flagset::FlagSet;
-use font_kit::{
-    family_name::FamilyName, handle::Handle, properties::Properties, source::SystemSource,
-};
-use log::{debug, error, warn};
+use log::{debug, error, trace};
 use mimalloc::MiMalloc;
-use tokio::runtime::Runtime;
+use parking_lot::Mutex;
+use tokio::runtime::{self, Runtime};
 
 use crate::{
-    editor::Editor,
+    common::view::{View, ViewContainer},
+    editor::{Editor, preload::EditorPreloadHandle},
     files::FileManager,
+    inference::InferenceEngine,
     settings::{
-        Settings, UIFonts, UISettings,
-        inference::{ClientConfig, InferenceClient},
-        shortcuts::Shortcuts,
+        Settings, SettingsView,
+        shortcuts::{GlobalShortcuts, Shortcuts},
     },
 };
 
+mod common;
 mod editor;
 mod files;
+mod inference;
 mod settings;
 
-// TODO: Improve system font selection
+const APP_NAME: &str = "Tapestry Loom";
+const DEFAULT_LOG_FILTER: &str = "debug,tapestry_loom=trace,winit=info,naga=info,sctk=info,wgpu=info,wgpu_hal=info,wgpu_core=info,tracing::span=info,hyper_util=info,h2=info";
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-fn main() -> eframe::Result {
-    env_logger::Builder::from_env(Env::default().default_filter_or("debug,tapestry_loom=trace,tapestry_loom::settings::inference::polyparser=debug,winit=info,layouting=warn,coordinate_calculation=warn,crossing_reduction=warn,ranking=warn,Cycle Removal=warn,connected_components=warn,rust_sugiyama::algorithm=warn")).init();
+fn main() -> Result<(), anyhow::Error> {
+    env_logger::Builder::from_env(Env::default().default_filter_or(DEFAULT_LOG_FILTER)).init();
+
     debug!("Initalizing...");
 
-    let runtime = Arc::new(
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap(),
-    );
-    let options = NativeOptions {
-        #[cfg(target_os = "macos")]
-        viewport: ViewportBuilder::default()
-            .with_fullscreen(true)
-            .with_icon(Arc::new(IconData::default())),
-        #[cfg(not(target_os = "macos"))]
-        viewport: ViewportBuilder::default()
-            .with_maximized(true)
-            .with_icon(Arc::new(IconData::default())),
-        persist_window: true,
-        ..Default::default()
-    };
+    let storage_dir = eframe::storage_dir(crate::APP_NAME).unwrap();
+    let runtime = Arc::new(runtime::Builder::new_multi_thread().enable_all().build()?);
     eframe::run_native(
-        "Tapestry Loom",
-        options,
-        Box::new(|cc| Ok(Box::new(TapestryLoomApp::new(cc, runtime.clone())))),
+        APP_NAME,
+        NativeOptions {
+            #[cfg(target_os = "macos")]
+            viewport: ViewportBuilder::default()
+                .with_fullscreen(true)
+                .with_icon(Arc::new(IconData::default())),
+            #[cfg(not(target_os = "macos"))]
+            viewport: ViewportBuilder::default()
+                .with_maximized(true)
+                .with_icon(Arc::new(IconData::default())),
+            persist_window: true,
+            persistence_path: Some(storage_dir.join("app.ron")),
+            system_font_fallback: true,
+            wgpu_options: WgpuConfiguration::default().with_surface_config(SurfaceConfig {
+                present_mode: PresentMode::AutoNoVsync,
+                desired_maximum_frame_latency: Some(1),
+            }),
+            ..Default::default()
+        },
+        Box::new(|cc| {
+            let ctrlc_context = cc.egui_ctx.clone();
+            ctrlc::set_handler(move || {
+                // Hack to work around eframe's lack of signal handling
+                ctrlc_context.send_viewport_cmd(ViewportCommand::Close);
+            })?;
+
+            Ok(Box::new(App::new(cc, runtime.clone(), storage_dir)?))
+        }),
     )?;
 
     debug!("Shutting down async runtime...");
@@ -83,611 +97,451 @@ fn main() -> eframe::Result {
     Ok(())
 }
 
-struct TapestryLoomApp {
-    behavior: TapestryLoomBehavior,
-    tree: Tree<Pane>,
-    show_confirmation: bool,
-    allow_close: bool,
-    last_ui_settings: UISettings,
-    last_client_settings: ClientConfig,
-    first_frame: bool,
-    dark_mode: bool,
-    last_focused: Option<bool>,
+struct App {
+    container: ViewContainer<AppShared, Pane>,
+    new_panes: Vec<Pane>,
+    frame_start: Instant,
+    frame_discarded: u8,
 }
 
-impl TapestryLoomApp {
-    fn new(cc: &CreationContext<'_>, runtime: Arc<Runtime>) -> Self {
-        let mut toasts = Toasts::new();
-
-        {
-            // Hack to work around eframe's lack of signal handling
-
-            let ctrlc_context = cc.egui_ctx.clone();
-            if let Err(error) = ctrlc::set_handler(move || {
-                ctrlc_context.send_viewport_cmd(egui::ViewportCommand::Close);
-            }) {
-                toasts.error("Failed to initalize signal handler");
-                error!("Failed to initalize signal handler: {error:#?}");
-            }
-        }
-
+impl App {
+    fn new(
+        cc: &CreationContext<'_>,
+        runtime: Arc<Runtime>,
+        storage_dir: PathBuf,
+    ) -> Result<Self, anyhow::Error> {
         cc.egui_ctx.memory_mut(|memory| {
             *memory = Memory::default();
         });
-
-        let settings = if let Some(storage) = cc.storage {
-            if let Some(data) = storage.get_string("settings") {
-                match ron::from_str(&data) {
-                    Ok(settings) => settings,
-                    Err(error) => {
-                        toasts.error("Settings deserialization failed");
-                        error!("Settings deserialization failed: {error:#?}");
-                        Settings::default()
-                    }
-                }
-            } else {
-                Settings::default()
-            }
-        } else {
-            toasts.error("Unable to open settings storage");
-            error!("Settings storage not found");
-            Settings::default()
-        };
-
-        let last_ui_settings = settings.interface;
-        let last_client_settings = settings.inference.client.clone();
-
-        let settings = Rc::new(RefCell::new(settings));
-
-        let mut fonts = FontDefinitions::default();
-        fonts.font_data.insert(
-            "lucide".into(),
-            Arc::new(FontData::from_static(include_bytes!(
-                "../fonts/icons/Lucide.ttf"
-            ))),
-        );
-        fonts.font_data.insert(
-            "unifontex".into(),
-            Arc::new(FontData::from_static(include_bytes!(
-                "../fonts/UnifontExMono.ttf"
-            ))),
-        );
-        fonts.font_data.insert(
-            "noto-emoji".into(),
-            Arc::new(FontData::from_static(include_bytes!(
-                "../fonts/NotoEmoji.ttf"
-            ))),
-        );
-        if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-            font_keys.push("unifontex".into());
-            font_keys.insert(1, "noto-emoji".into());
-        }
-        if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            font_keys.push("unifontex".into());
-            font_keys.insert(1, "noto-emoji".into());
-        }
-        if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            font_keys.insert(1, "lucide".into());
-        }
-
-        if settings.borrow().interface.ui_fonts == UIFonts::System {
-            debug!("Loading system monospace font");
-
-            match SystemSource::new()
-                .select_best_match(&[FamilyName::Monospace], &Properties::new())
-            {
-                Ok(Handle::Memory { bytes, .. }) => {
-                    fonts.font_data.insert(
-                        "system-monospace".into(),
-                        Arc::new(FontData::from_owned(bytes.to_vec())),
-                    );
-                    if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-                        font_keys.insert(0, "system-monospace".into());
-                    }
-                }
-
-                Ok(Handle::Path { path, .. }) => match fs::read(path) {
-                    Ok(bytes) => {
-                        fonts.font_data.insert(
-                            "system-monospace".into(),
-                            Arc::new(FontData::from_owned(bytes)),
-                        );
-                        if let Some(font_keys) =
-                            fonts.families.get_mut(&egui::FontFamily::Monospace)
-                        {
-                            font_keys.insert(0, "system-monospace".into());
-                        }
-                    }
-                    Err(error) => {
-                        toasts.warning("Failed to load system monospace font");
-                        warn!("Failed to load system monospace font: {error:#?}")
-                    }
+        cc.egui_ctx.options_mut(|options| {
+            options.theme_preference = egui::ThemePreference::Dark;
+            options.zoom_factor = 1.25;
+            options.zoom_with_keyboard = false;
+        });
+        cc.egui_ctx.all_styles_mut(|style| {
+            style.animation_time = 0.0;
+            style.scroll_animation = ScrollAnimation {
+                points_per_second: f32::MAX,
+                duration: Rangef {
+                    min: 0.0,
+                    max: f32::MAX,
                 },
-                Err(error) => {
-                    toasts.warning("Failed to load system monospace font");
-                    warn!("Failed to select system monospace font: {error:#?}")
-                }
-            }
-
-            debug!("Loading system sans-serif font");
-
-            match SystemSource::new()
-                .select_best_match(&[FamilyName::SansSerif], &Properties::new())
-            {
-                Ok(Handle::Memory { bytes, .. }) => {
-                    fonts.font_data.insert(
-                        "system-sans-serif".into(),
-                        Arc::new(FontData::from_owned(bytes.to_vec())),
-                    );
-                    if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Proportional)
-                    {
-                        font_keys.insert(0, "system-sans-serif".into());
-                    }
-                }
-
-                Ok(Handle::Path { path, .. }) => match fs::read(path) {
-                    Ok(bytes) => {
-                        fonts.font_data.insert(
-                            "system-sans-serif".into(),
-                            Arc::new(FontData::from_owned(bytes)),
-                        );
-                        if let Some(font_keys) =
-                            fonts.families.get_mut(&egui::FontFamily::Proportional)
-                        {
-                            font_keys.insert(0, "system-sans-serif".into());
-                        }
-                    }
-                    Err(error) => {
-                        toasts.warning("Failed to load system sans-serif font");
-                        warn!("Failed to load system sans-serif font: {error:#?}")
-                    }
+            };
+            style.visuals.widgets.noninteractive.corner_radius = CornerRadius::same(2);
+            style.visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
+            style.visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
+            style.visuals.widgets.active.corner_radius = CornerRadius::same(2);
+            style.visuals.widgets.open.corner_radius = CornerRadius::same(2);
+            style.visuals.widgets.noninteractive.bg_stroke.width = 1.0;
+            style.visuals.widgets.inactive.bg_stroke.width = 1.0;
+            style.visuals.widgets.hovered.bg_stroke.width = 1.0;
+            style.visuals.widgets.active.bg_stroke.width = 1.0;
+            style.visuals.widgets.open.bg_stroke.width = 1.0;
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "hack".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/Hack-Regular.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Highest,
                 },
-                Err(error) => {
-                    toasts.warning("Failed to load system sans-serif font");
-                    warn!("Failed to select system sans-serif font: {error:#?}")
-                }
-            }
-        } else if settings.borrow().interface.ui_fonts == UIFonts::UnifontEX {
-            if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-                font_keys.insert(0, "unifontex".into());
-            }
-            if let Some(font_keys) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-                font_keys.insert(0, "unifontex".into());
-            }
-        }
-
-        cc.egui_ctx.set_fonts(fonts);
-
-        let client = match settings.borrow().inference.client.build() {
-            Ok(client) => Some(client),
-            Err(error) => {
-                toasts.error("Failed to initialize HTTP client");
-                error!("Reqwest client initialization failed: {error:#?}");
-                None
-            }
-        };
-
-        let toasts = Rc::new(RefCell::new(toasts));
-        let open_documents = Rc::new(RefCell::new(HashSet::with_capacity(64)));
-
-        let behavior = TapestryLoomBehavior {
-            file_manager: Rc::new(RefCell::new(FileManager::new(
-                settings.clone(),
-                toasts.clone(),
-                runtime.clone(),
-                open_documents.clone(),
-            ))),
-            new_editor_queue: Vec::with_capacity(8),
-            focus_queue: Vec::with_capacity(8),
-            close_queue: Vec::with_capacity(8),
-            settings,
-            client: Rc::new(RefCell::new(client)),
-            toasts,
-            runtime,
-            open_documents,
-            pressed_shortcuts: FlagSet::empty(),
-            settings_visible: false,
-            settings_last_visible: false,
-        };
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Highest,
+                },
+            ],
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "ubuntu-light".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/Ubuntu-Light.ttf")),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Highest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "lucide".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/icons/Lucide.ttf")).tweak(
+                FontTweak {
+                    y_offset_factor: 0.15,
+                    ..Default::default()
+                },
+            ),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        cc.egui_ctx.add_font(FontInsert {
+            name: "blobmoji2".to_owned(),
+            data: FontData::from_static(include_bytes!("../fonts/BlobMoji2-COLRv1.ttf")).tweak(
+                FontTweak {
+                    scale: 1.09,
+                    ..Default::default()
+                },
+            ),
+            families: vec![
+                InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Monospace,
+                    priority: FontPriority::Lowest,
+                },
+                InsertFontFamily {
+                    family: FontFamily::Name("MonospaceUI".into()),
+                    priority: FontPriority::Lowest,
+                },
+            ],
+        });
+        cc.egui_ctx.request_repaint();
 
         let mut tiles = Tiles::default();
 
         let tabs = vec![
-            tiles.insert_pane(Pane::FileManager),
-            tiles.insert_pane(Pane::Settings),
+            tiles.insert_pane(Pane::FileManager(FileManager::default())),
+            tiles.insert_pane(Pane::Settings(SettingsView::default())),
         ];
 
         let root = tiles.insert_tab_tile(tabs);
 
+        let app = Self {
+            container: ViewContainer::new(
+                Tree::new(Id::unique("global-tree"), root, tiles),
+                AppShared::new(runtime, storage_dir, cc.storage.unwrap())?,
+                Some(Box::new(|shared| Pane::Editor(Editor::new(None, shared)))),
+            ),
+            new_panes: Vec::with_capacity(1),
+            frame_start: Instant::now(),
+            frame_discarded: 0,
+        };
+
         debug!("Initialized application context");
 
-        Self {
-            behavior,
-            tree: Tree::new("global-tree", root, tiles),
-            show_confirmation: false,
-            allow_close: false,
-            first_frame: true,
-            dark_mode: cc.egui_ctx.style().visuals.dark_mode,
-            last_ui_settings,
-            last_client_settings,
-            last_focused: None,
-        }
-    }
-    fn allow_close(&self) -> bool {
-        for tile in self.tree.tiles.tiles() {
-            if let Tile::Pane(Pane::Editor(editor)) = tile
-                && editor.unsaved()
-            {
-                return false;
-            }
-        }
-
-        true
+        Ok(app)
     }
 }
 
-impl App for TapestryLoomApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
-        if !self.behavior.settings_last_visible {
-            self.behavior.pressed_shortcuts =
-                self.behavior.settings.borrow().shortcuts.get_pressed(ctx);
+impl eframe::App for App {
+    fn auto_save_interval(&self) -> Duration {
+        if self
+            .container
+            .behavior
+            .shared
+            .shortcuts
+            .global
+            .contains(GlobalShortcuts::Save)
+        {
+            Duration::ZERO
+        } else {
+            self.container
+                .behavior
+                .shared
+                .settings
+                .documents
+                .save_interval
+        }
+    }
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        if !ctx.will_discard() {
+            self.frame_start = Instant::now();
         }
 
-        let focused = ctx.input(|i| i.viewport().focused);
+        self.new_panes.clear();
 
-        if focused != self.last_focused {
-            self.last_focused = focused;
-            if let Some(focused) = focused
-                && !focused
-            {
-                self.behavior.pressed_shortcuts |= Shortcuts::SaveAllDocuments;
+        self.container.behavior.shared.logic(ctx, |pane| {
+            self.new_panes.push(pane);
+        });
+        for pane in self.new_panes.drain(..) {
+            self.container.add_pane(pane);
+        }
+        self.container.logic(ctx);
+
+        if ctx.input(|i| i.viewport().close_requested()) {
+            debug!("Closing views...");
+
+            if !self.container.close() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
         }
 
+        if self.container.is_empty() {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+
+        if !ctx.has_requested_repaint() {
+            ctx.request_repaint_after(self.auto_save_interval() + Duration::from_millis(100));
+        }
+    }
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let refresh_rate = ui.input(|input| {
+            input
+                .viewport()
+                .monitor_refresh_rate
+                .filter(|r| *r >= 20.0)
+                .unwrap_or(60.0)
+        });
+
+        if ui.input(|input| !input.events.is_empty()) {
+            // Always repainting after user interaction drastically simplifies UI logic and might(?) reduce input latency
+            ui.request_repaint();
+        }
+
+        self.container.behavior.shared.ui(ui);
+        if self.container.modals(ui)
+            && let Some(window) = frame.winit_window()
+        {
+            window.focus_window();
+        }
+
         CentralPanel::default()
-            .frame(egui::Frame::central_panel(&ctx.style()).inner_margin(0.0))
-            .show(ctx, |ui| {
-                self.tree.ui(&mut self.behavior, ui);
-                self.behavior.update(&mut self.tree);
+            .frame(egui::Frame::central_panel(ui.style()).inner_margin(0.0))
+            .show(ui, |ui| {
+                self.container.ui(ui);
             });
-        self.behavior.toasts.borrow_mut().show(ctx);
 
-        if ctx.input(|i| i.viewport().close_requested())
-            && !(self.allow_close || self.allow_close())
+        self.container.behavior.shared.post_ui(ui);
+
+        if ui.output(|output| !output.events.is_empty())
+            || !self.container.behavior.shared.shortcuts.editor.is_empty()
+            || !self.container.behavior.shared.shortcuts.global.is_empty()
         {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.show_confirmation = true;
-        }
+            let threshold = Duration::from_secs_f32(0.25 / refresh_rate);
 
-        if self.show_confirmation
-            && Modal::new("global-close-modal".into())
-                .show(ctx, |ui| {
-                    ui.set_width(230.0);
-                    ui.heading("Do you want to quit without saving?");
-                    ui.label("One or more open weaves are unsaved.");
-                    ui.add_space(ui.style().spacing.menu_spacing);
-                    Sides::new().show(
-                        ui,
-                        |_ui| {},
-                        |ui| {
-                            if ui.button("Yes").clicked() {
-                                self.allow_close = true;
-                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                                ui.close();
-                            }
-                            if ui.button("No").clicked() {
-                                ui.close();
-                            }
-                        },
-                    );
-                })
-                .should_close()
-        {
-            self.show_confirmation = false;
-        }
-
-        let mut settings = self.behavior.settings.borrow_mut();
-
-        let dark_mode = ctx.theme().default_style().visuals.dark_mode;
-
-        if settings.interface != self.last_ui_settings
-            || self.first_frame
-            || self.dark_mode != dark_mode
-        {
-            settings.interface.apply(ctx);
-            self.last_ui_settings = settings.interface;
-            self.first_frame = false;
-            self.dark_mode = dark_mode;
-        }
-        if settings.inference.client != self.last_client_settings {
-            *self.behavior.client.borrow_mut() = match settings.inference.client.build() {
-                Ok(client) => Some(client),
-                Err(error) => {
-                    self.behavior
-                        .toasts
-                        .borrow_mut()
-                        .error("Failed to initialize HTTP client");
-                    error!("Reqwest client initialization failed: {error:#?}");
-                    None
+            if ui.current_pass_index() == 0 {
+                if self.frame_discarded == 0 {
+                    if self.frame_start.elapsed() <= threshold {
+                        // Discard the frame to allow same-frame feedback (lower input latency)
+                        ui.request_discard("UI Interaction");
+                        self.frame_discarded = 2;
+                    } else {
+                        trace!(
+                            "frame logic took > {}ms, falling back to request_repaint()",
+                            threshold.as_millis()
+                        );
+                        ui.request_repaint();
+                    }
+                } else {
+                    trace!("last frame discarded, falling back to request_repaint()");
+                    ui.request_repaint();
                 }
-            };
-            self.last_client_settings = settings.inference.client.clone();
+            } else {
+                trace!("current_pass_index > 0, falling back to request_repaint()");
+                ui.request_repaint();
+            }
         }
-        if self.behavior.settings_last_visible {
-            self.behavior.pressed_shortcuts = settings.shortcuts.get_pressed(ctx);
+
+        if !ui.will_discard() {
+            self.frame_discarded = self.frame_discarded.saturating_sub(1);
         }
-        settings.handle_shortcuts(&ctx.style(), self.behavior.pressed_shortcuts);
+    }
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.container.save();
+        self.container.behavior.shared.save(storage);
+    }
+}
 
-        self.behavior.settings_last_visible = self.behavior.settings_visible;
-        self.behavior.settings_visible = false;
+struct AppShared {
+    runtime: Arc<Runtime>,
+    storage_dir: PathBuf,
+    async_toasts: Arc<Mutex<Vec<Toast>>>,
 
-        settings.notices.display(ctx);
+    inference: InferenceEngine,
+    toasts: Toasts,
+    settings: Settings,
+    shortcuts: Shortcuts,
 
-        if self
-            .behavior
-            .pressed_shortcuts
-            .contains(Shortcuts::SaveAllDocuments)
-        {
-            drop(settings);
-            for tile in self.tree.tiles.tiles_mut() {
-                if let Tile::Pane(Pane::Editor(editor)) = tile {
-                    editor.force_save(ctx);
+    open_documents: HashSet<PathBuf>,
+    open_documents_updated: bool,
+    load_document_queue: Vec<PathBuf>,
+
+    queued_preload_document: Option<PathBuf>,
+    preloaded_document: Option<(PathBuf, EditorPreloadHandle)>,
+
+    fs_needs_refresh: bool,
+}
+
+impl AppShared {
+    fn new(
+        runtime: Arc<Runtime>,
+        storage_dir: PathBuf,
+        storage: &dyn eframe::Storage,
+    ) -> Result<Self, anyhow::Error> {
+        let settings = if let Some(data) = storage.get_string("settings") {
+            Settings::deserialize(&data)?
+        } else {
+            Settings::default()
+        };
+
+        let async_toasts = Arc::new(Mutex::new(Vec::with_capacity(8)));
+        let inference = InferenceEngine::new(
+            runtime.clone(),
+            storage_dir.clone(),
+            settings.inference.clone(),
+            async_toasts.clone(),
+        )?;
+
+        Ok(Self {
+            runtime,
+            storage_dir,
+            async_toasts,
+            toasts: Toasts::new(),
+            inference,
+            settings,
+            shortcuts: Shortcuts::default(),
+
+            open_documents: HashSet::with_capacity(8),
+            open_documents_updated: false,
+            load_document_queue: Vec::with_capacity(1),
+
+            queued_preload_document: None,
+            preloaded_document: None,
+
+            fs_needs_refresh: false,
+        })
+    }
+    fn logic(&mut self, _ctx: &Context, mut add_pane: impl FnMut(Pane)) {
+        if !self.load_document_queue.is_empty() {
+            let queue = Vec::from_iter(self.load_document_queue.drain(..));
+
+            for path in queue.into_iter() {
+                if let Some((preloaded, handle)) = mem::take(&mut self.preloaded_document) {
+                    if preloaded == path {
+                        add_pane(Pane::Editor(handle.upgrade(self)));
+                    } else {
+                        self.preloaded_document = Some((preloaded, handle));
+                        add_pane(Pane::Editor(Editor::new(Some(path), self)));
+                    }
+                } else {
+                    add_pane(Pane::Editor(Editor::new(Some(path), self)));
                 }
             }
         }
     }
+    fn ui(&mut self, ui: &mut Ui) {
+        for toast in self.async_toasts.lock().drain(..) {
+            self.toasts.add(toast);
+        }
+
+        self.toasts.show(ui);
+    }
+    fn post_ui(&mut self, ctx: &Context) {
+        if let Some(path) = self.queued_preload_document.take() {
+            if !self.open_documents.contains(&path)
+                && self
+                    .preloaded_document
+                    .as_ref()
+                    .is_none_or(|(preloaded, _)| preloaded != &path)
+            {
+                self.preloaded_document =
+                    Some((path.clone(), EditorPreloadHandle::new(path, self)));
+            }
+        } else if let Some((preloaded, _)) = &self.preloaded_document
+            && !self.load_document_queue.contains(preloaded)
+            && ctx.input(|input| !input.pointer.primary_down())
+        {
+            debug!("Discarding preload of {:?}", preloaded);
+            self.preloaded_document = None;
+        }
+    }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        match ron::to_string(&self.behavior.settings) {
+        if self.shortcuts.global.contains(GlobalShortcuts::Save) {
+            self.toasts.info("Saved data to disk");
+        }
+
+        match self.settings.serialize() {
             Ok(data) => {
                 debug!("Saved settings to disk");
                 storage.set_string("settings", data);
             }
             Err(error) => {
-                self.behavior
-                    .toasts
-                    .borrow_mut()
-                    .error("Settings serialization failed");
+                self.toasts.error("Settings serialization failed");
                 error!("Settings serialization failed: {error:#?}")
             }
         }
     }
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        debug!("Closing editors...");
-        for tile in self.tree.tiles.tiles_mut() {
-            if let Tile::Pane(Pane::Editor(editor)) = tile {
-                editor.close();
-            }
-        }
-    }
 }
 
-struct TapestryLoomBehavior {
-    settings: Rc<RefCell<Settings>>,
-    client: Rc<RefCell<Option<InferenceClient>>>,
-    toasts: Rc<RefCell<Toasts>>,
-    runtime: Arc<Runtime>,
-
-    file_manager: Rc<RefCell<FileManager>>,
-
-    open_documents: Rc<RefCell<HashSet<PathBuf>>>,
-    new_editor_queue: Vec<(Option<PathBuf>, Option<TileId>)>,
-    focus_queue: Vec<TileId>,
-    close_queue: Vec<TileId>,
-
-    pressed_shortcuts: FlagSet<Shortcuts>,
-    settings_visible: bool,
-    settings_last_visible: bool,
-}
-
-impl TapestryLoomBehavior {
-    fn update(&mut self, tree: &mut Tree<Pane>) {
-        for tile in self.close_queue.drain(..) {
-            tree.remove_recursively(tile);
-        }
-
-        for tile in self.focus_queue.drain(..) {
-            focus_tile(&mut tree.tiles, tile);
-        }
-
-        if !self.new_editor_queue.is_empty() {
-            let mut new_tiles = Vec::with_capacity(self.new_editor_queue.len());
-
-            for (path, parent) in self.new_editor_queue.drain(..) {
-                if let Some(path) = &path
-                    && self.open_documents.borrow().contains(path)
-                {
-                    continue;
-                }
-
-                let file_manager = self.file_manager.clone();
-
-                let identifier = tree.tiles.insert_pane(Pane::Editor(Box::new(Editor::new(
-                    self.settings.clone(),
-                    self.toasts.clone(),
-                    self.open_documents.clone(),
-                    self.runtime.clone(),
-                    self.client.clone(),
-                    path,
-                    Box::new(move |_| {
-                        file_manager.borrow_mut().refresh();
-                    }),
-                ))));
-
-                if let Some(Tile::Container(parent)) =
-                    parent.and_then(|root| tree.tiles.get_mut(root))
-                {
-                    parent.add_child(identifier);
-                    if let egui_tiles::Container::Tabs(tabs) = parent {
-                        tabs.set_active(identifier);
-                    }
-                } else {
-                    new_tiles.push(identifier);
-                }
-            }
-
-            if let Some(Tile::Container(root)) = tree.root.and_then(|root| tree.tiles.get_mut(root))
-            {
-                for id in new_tiles {
-                    root.add_child(id);
-                    if let egui_tiles::Container::Tabs(tabs) = root {
-                        tabs.set_active(id);
-                    }
-                }
-            } else {
-                self.toasts.borrow_mut().error("Unable to find window root");
-                error!("Unable to find window root");
-            }
-        }
-    }
-}
-
+#[allow(clippy::large_enum_variant)]
 enum Pane {
-    Settings,
-    FileManager,
-    Editor(Box<Editor>),
+    Settings(SettingsView),
+    FileManager(FileManager),
+    Editor(Editor),
 }
 
-impl Behavior<Pane> for TapestryLoomBehavior {
-    fn tab_title_for_pane(&mut self, pane: &Pane) -> WidgetText {
-        match pane {
-            Pane::Settings => WidgetText::Text("\u{E154} Settings".to_string()),
-            Pane::FileManager => WidgetText::Text("\u{E33C} Files".to_string()),
-            Pane::Editor(editor) => WidgetText::Text(editor.title.clone()),
+impl View<AppShared> for Pane {
+    fn title(&self, shared: &AppShared) -> WidgetText {
+        match self {
+            Self::Settings(view) => view.title(shared),
+            Self::FileManager(view) => view.title(shared),
+            Self::Editor(view) => view.title(shared),
         }
     }
-    fn pane_ui(&mut self, ui: &mut Ui, tile_id: TileId, pane: &mut Pane) -> UiResponse {
-        match pane {
-            Pane::Settings => {
-                self.settings_visible = true;
-                self.settings.borrow_mut().render(ui);
-            }
-            Pane::FileManager => {
-                self.file_manager
-                    .borrow_mut()
-                    .render(ui, self.pressed_shortcuts, |path| {
-                        self.new_editor_queue.push((Some(path.clone()), None));
-                    })
-            }
-            Pane::Editor(editor) => editor.render(
-                ui,
-                || {
-                    self.close_queue.push(tile_id);
-                },
-                self.pressed_shortcuts,
-            ),
-        }
-
-        UiResponse::None
-    }
-    fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile_id: TileId) -> bool {
-        if let Some(tile) = tiles.get(tile_id) {
-            match tile {
-                Tile::Container(_) => false,
-                Tile::Pane(pane) => match pane {
-                    Pane::Settings => false,
-                    Pane::FileManager => false,
-                    Pane::Editor(_) => true,
-                },
-            }
-        } else {
-            false
+    fn closable(&self, shared: &AppShared) -> bool {
+        match self {
+            Self::Settings(view) => view.closable(shared),
+            Self::FileManager(view) => view.closable(shared),
+            Self::Editor(view) => view.closable(shared),
         }
     }
-    fn simplification_options(&self) -> SimplificationOptions {
-        SimplificationOptions {
-            all_panes_must_have_tabs: true,
-            prune_single_child_containers: true,
-            ..Default::default()
+    fn check_close(&mut self, shared: &mut AppShared) -> bool {
+        match self {
+            Self::Settings(view) => view.check_close(shared),
+            Self::FileManager(view) => view.check_close(shared),
+            Self::Editor(view) => view.check_close(shared),
         }
     }
-    fn top_bar_right_ui(
-        &mut self,
-        _tiles: &Tiles<Pane>,
-        ui: &mut Ui,
-        tile_id: TileId,
-        _tabs: &egui_tiles::Tabs,
-        _scroll_offset: &mut f32,
-    ) {
-        if ui.button("\u{E13D}").clicked() {
-            self.new_editor_queue.push((None, Some(tile_id)));
+    fn logic(&mut self, shared: &mut AppShared, force_close: impl FnOnce(), ctx: &Context) {
+        match self {
+            Self::Settings(view) => view.logic(shared, force_close, ctx),
+            Self::FileManager(view) => view.logic(shared, force_close, ctx),
+            Self::Editor(view) => view.logic(shared, force_close, ctx),
         }
     }
-    fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile_id: TileId) -> bool {
-        if let Some(Tile::Pane(Pane::Editor(editor))) = tiles.get_mut(tile_id) {
-            return if editor.close() {
-                true
-            } else {
-                self.focus_queue.push(tile_id);
-                false
-            };
+    fn modals(&mut self, shared: &mut AppShared, ctx: &Context) -> bool {
+        match self {
+            Self::Settings(view) => view.modals(shared, ctx),
+            Self::FileManager(view) => view.modals(shared, ctx),
+            Self::Editor(view) => view.modals(shared, ctx),
         }
-
-        true
     }
-}
-
-pub fn listing_margin(ui: &mut Ui) -> MarginF32 {
-    MarginF32::same(ui.style().spacing.menu_spacing)
-}
-
-fn focus_tile(tiles: &mut Tiles<Pane>, tile_id: TileId) {
-    if let Some(parent_id) = tiles.parent_of(tile_id)
-        && let Some(Tile::Container(Container::Tabs(tabs))) = tiles.get_mut(parent_id)
-    {
-        tabs.set_active(tile_id);
+    fn ui(&mut self, shared: &mut AppShared, ui: &mut Ui) {
+        match self {
+            Self::Settings(view) => view.ui(shared, ui),
+            Self::FileManager(view) => view.ui(shared, ui),
+            Self::Editor(view) => view.ui(shared, ui),
+        }
     }
-}
-
-fn format_large_number(number: usize, singular_suffix: &str, plural_suffix: &str) -> String {
-    if number >= 100_000_000 {
-        format!("{:.0}M {plural_suffix}", number as f32 / 1_000_000.0)
-    } else if number >= 1_000_000 {
-        format!("{:.1}M {plural_suffix}", number as f32 / 1_000_000.0)
-    } else if number >= 100_000 {
-        format!("{:.0}k {plural_suffix}", number as f32 / 1_000.0)
-    } else if number >= 1_000 {
-        format!("{:.1}k {plural_suffix}", number as f32 / 1_000.0)
-    } else if number == 1 {
-        format!("1 {singular_suffix}")
-    } else {
-        format!("{} {plural_suffix}", number)
+    fn save(&mut self, shared: &mut AppShared) {
+        match self {
+            Self::Settings(view) => view.save(shared),
+            Self::FileManager(view) => view.save(shared),
+            Self::Editor(view) => view.save(shared),
+        }
     }
-}
-
-fn format_large_number_detailed(
-    number: usize,
-    singular_suffix: &str,
-    plural_suffix: &str,
-) -> String {
-    if number >= 100_000_000 {
-        format!("{:.0}M {plural_suffix}", number as f32 / 1_000_000.0)
-    } else if number >= 10_000_000 {
-        format!("{:.1}M {plural_suffix}", number as f32 / 1_000_000.0)
-    } else if number >= 1_000_000 {
-        format!("{:.2}M {plural_suffix}", number as f32 / 1_000_000.0)
-    } else if number >= 10_000 {
-        format!("{:.1}k {plural_suffix}", number as f32 / 1_000.0)
-    } else if number == 1 {
-        format!("1 {singular_suffix}")
-    } else {
-        format!("{} {plural_suffix}", number)
-    }
-}
-
-fn format_file_size(size: usize) -> String {
-    if size >= 100_000_000_000 {
-        format!("{:.0} GB", size as f32 / 1_000_000_000.0)
-    } else if size >= 1_000_000_000 {
-        format!("{:.1} GB", size as f32 / 1_000_000_000.0)
-    } else if size >= 100_000_000 {
-        format!("{:.0} MB", size as f32 / 1_000_000.0)
-    } else if size >= 1_000_000 {
-        format!("{:.1} MB", size as f32 / 1_000_000.0)
-    } else if size >= 100_000 {
-        format!("{:.0} kB", size as f32 / 1_000.0)
-    } else if size >= 1_000 {
-        format!("{:.1} kB", size as f32 / 1_000.0)
-    } else {
-        format!("{} bytes", size)
+    fn close(&mut self, shared: &mut AppShared) -> bool {
+        match self {
+            Self::Settings(view) => view.close(shared),
+            Self::FileManager(view) => view.close(shared),
+            Self::Editor(view) => view.close(shared),
+        }
     }
 }

@@ -1,0 +1,55 @@
+use std::{path::PathBuf, time::Duration};
+
+use eframe::egui::{Slider, Ui};
+use serde::{Deserialize, Serialize};
+
+use crate::{APP_NAME, common::view::Edit, settings::SettingsShared};
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct DocumentSettings {
+    pub location: PathBuf,
+    pub save_interval: Duration,
+}
+
+impl Default for DocumentSettings {
+    fn default() -> Self {
+        Self {
+            location: dirs_next::document_dir().unwrap_or_default().join(APP_NAME),
+            save_interval: Duration::from_secs(30),
+        }
+    }
+}
+
+impl Edit<SettingsShared<'_>> for DocumentSettings {
+    fn ui(&mut self, _shared: &mut SettingsShared, ui: &mut Ui) {
+        let location_hover_text = "Changes the root path used by this application.\n\nFile paths are abbreviated to be relative to the root location whenever possible.";
+
+        let location_label = ui
+            .label("Root location:")
+            .on_hover_text(location_hover_text);
+        let mut document_location = self.location.to_string_lossy().to_string();
+
+        if ui
+            .text_edit_singleline(&mut document_location)
+            .labelled_by(location_label.id)
+            .on_hover_text(location_hover_text)
+            .changed()
+        {
+            self.location = PathBuf::from(document_location);
+        }
+
+        let mut save_interval = self.save_interval.as_secs_f32();
+        if ui
+            .add(
+                Slider::new(&mut save_interval, 1.0..=600.0)
+                    .logarithmic(true)
+                    .suffix("s")
+                    .text("Autosave interval"),
+            )
+            .on_hover_text("Weaves are saved at fixed intervals based on this setting.\n\nIn addition to saving at fixed intervals, documents will always be saved on application close.")
+            .changed()
+        {
+            self.save_interval = Duration::from_secs_f32(save_interval);
+        }
+    }
+}

@@ -1,35 +1,53 @@
 #![allow(non_snake_case)]
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    fmt,
+    hash::BuildHasherDefault,
+    num::NonZeroU128,
+};
 
 use base64::prelude::*;
 use boa_engine::{Context, JsString, Source, js_string, property::Attribute};
-use chrono::{DateTime, Local};
 use frontmatter::{Yaml, parse_and_find_content};
 use miniz_oxide::inflate::decompress_to_vec_zlib;
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, SeqAccess, Visitor},
+};
+use serde_json::Value;
+use stacksafe::stacksafe;
 use tapestry_weave::{
-    VersionedWeave,
-    ulid::Ulid,
+    content::{
+        Creator, InnerNodeContent, InnerNodeToken, Model, NodeContent, OriginalToken,
+        UNKNOWN_MODEL_LABEL,
+    },
+    jiff::{Timestamp, Zoned},
+    metadata::MetadataMap,
+    nanorand::{Rng, WyRand},
     universal_weave::{
-        Weave,
-        dependent::DependentNode,
+        MetadataWeave, Weave,
         indexmap::{IndexMap, IndexSet},
     },
-    v0::{InnerNodeContent, MetadataMap, Model, NodeContent},
+    util::{RandomIdHasher, UniqueIdentifierRemapper},
+    weave::{TapestryNode, TapestryWeave},
 };
+use ulid::Ulid;
 
-use crate::new_weave_v0;
+use crate::new_weave;
 
-pub fn migrate(input: &str, created: DateTime<Local>) -> anyhow::Result<Option<VersionedWeave>> {
-    if let Ok((Some(Yaml::Hash(mut frontmatter)), _)) = parse_and_find_content(input) {
+pub fn migrate(input: &str, created: Zoned) -> anyhow::Result<Option<TapestryWeave>> {
+    if let Ok((Some(Yaml::Hash(mut frontmatter)), _)) =
+        parse_and_find_content(&normalize_line_endings(input))
+    {
         let weave = if let Some(Yaml::String(compressed_weave)) =
             frontmatter.remove(&Yaml::String("TapestryLoomWeaveCompressed".to_string()))
         {
-            Some(String::from_utf8(
-                decompress_to_vec_zlib(&BASE64_STANDARD.decode(compressed_weave)?)
-                    .map_err(|e| anyhow::Error::msg(format!("{}", e)))?,
-            )?)
+            Some(String::from_utf8(decompress_to_vec_zlib(
+                &BASE64_STANDARD.decode(compressed_weave)?,
+            )?)?)
         } else if let Some(Yaml::String(decompressed_weave)) =
             frontmatter.remove(&Yaml::String("TapestryLoomWeave".to_string()))
         {
@@ -46,7 +64,17 @@ pub fn migrate(input: &str, created: DateTime<Local>) -> anyhow::Result<Option<V
     Ok(None)
 }
 
-fn convert_weave(input: String, created: DateTime<Local>) -> anyhow::Result<VersionedWeave> {
+fn normalize_line_endings(input: &str) -> Cow<'_, str> {
+    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
+
+    if input.contains('\r') {
+        Cow::Owned(input.replace("\r\n", "\n"))
+    } else {
+        Cow::Borrowed(input)
+    }
+}
+
+fn convert_weave(input: String, created: Zoned) -> anyhow::Result<TapestryWeave> {
     let mut context = Context::default();
 
     context
@@ -66,7 +94,7 @@ fn convert_weave(input: String, created: DateTime<Local>) -> anyhow::Result<Vers
         ))?
         .to_std_string()?;
 
-    let mut input: LegacyWeave = serde_json::from_str(&output)?;
+    let mut input: LegacyWeave = serde_json::from_value(serde_json::from_str::<Value>(&output)?)?; // Makes parsing untagged enums more reliable
 
     input.sort();
 
@@ -76,74 +104,121 @@ fn convert_weave(input: String, created: DateTime<Local>) -> anyhow::Result<Vers
         input.build_node_list(*node, &mut input_nodes);
     }
 
-    let mut output = new_weave_v0(input.nodes.len(), created, "LegacyTapestryLoom");
+    let mut output = new_weave(input.nodes.len(), created, "LegacyTapestryLoom", None);
+
+    let mut mapper: UniqueIdentifierRemapper<
+        u128,
+        u64,
+        BuildHasherDefault<RandomIdHasher>,
+        BuildHasherDefault<RandomIdHasher>,
+    > = UniqueIdentifierRemapper::with_capacity(input.nodes.len());
+
+    let time_zone = output.metadata().created.time_zone().clone();
+
+    let mut rng = WyRand::new();
+
+    let mut convert_old_identifier = move |id| {
+        *mapper
+            .map_with_initial(id, id as u64, || rng.generate())
+            .get()
+    };
 
     for node in input_nodes {
         if let Some(node) = input.nodes.get(&node).cloned() {
+            let timestamp = Timestamp::try_from(Ulid(node.identifier.0).datetime())
+                .map(|timestamp| Zoned::new(timestamp, time_zone.clone()))
+                .unwrap_or(Zoned::default());
+
             assert!(
-                output.weave.add_node(DependentNode {
-                    id: node.identifier.0,
-                    from: node
-                        .parentNode
-                        .and_then(|id| if output.weave.contains(&id.0) {
-                            Some(id.0)
-                        } else {
-                            eprintln!("Warning: Node {} has missing parents", node.identifier);
-                            None
-                        }),
+                output.insert(TapestryNode {
+                    id: convert_old_identifier(node.identifier.0),
+                    from: IndexSet::from_iter(
+                        node.parentNode
+                            .map(|id| convert_old_identifier(id.0))
+                            .filter(|id| if output.contains(id) {
+                                true
+                            } else {
+                                eprintln!("Warning: Node {} has missing parents", node.identifier);
+                                false
+                            })
+                    ),
                     to: IndexSet::default(),
-                    active: input.currentNode == Some(node.identifier),
+                    active: false,
                     bookmarked: input.bookmarks.contains(&node.identifier),
                     contents: NodeContent {
+                        timestamp,
+                        modified: false,
                         content: match node.content {
-                            LegacyNodeContent::Snippet(snippet) => {
-                                InnerNodeContent::Snippet(snippet.into_bytes())
-                            }
+                            LegacyNodeContent::Snippet(snippet) =>
+                                InnerNodeContent::Snippet(snippet.into_bytes()),
                             LegacyNodeContent::Tokens(tokens) => InnerNodeContent::Tokens(
                                 tokens
                                     .into_iter()
                                     .map(|(probability, token)| {
-                                        (
-                                            token.into_bytes(),
-                                            IndexMap::from_iter([(
-                                                "probability".to_string(),
-                                                probability.to_string(),
-                                            )]),
-                                        )
+                                        InnerNodeToken {
+                                            bytes: token.into_bytes(),
+                                            logprob: Some(probability.ln() as f32),
+                                            id: None,
+                                            entropy: None,
+                                            counterfactual: vec![],
+                                            original: OriginalToken::Unmodified,
+                                        }
                                     })
-                                    .collect(),
+                                    .collect()
                             ),
                         },
                         metadata: node.parameters.unwrap_or_default(),
-                        model: node
+                        creator: node
                             .model
-                            .and_then(|id| input.models.get(&id).cloned())
-                            .map(|model| Model {
-                                label: model.label,
-                                metadata: if let Some(color) = model.color {
-                                    IndexMap::from_iter([("color".to_string(), color)])
-                                } else {
-                                    IndexMap::default()
-                                },
-                            }),
-                    },
+                            .map(|id| {
+                                let model =
+                                    input.models.get(&id).cloned().unwrap_or(LegacyModelLabel {
+                                        label: UNKNOWN_MODEL_LABEL.to_string(),
+                                        color: None,
+                                    });
+
+                                Creator::Model(Some(Model {
+                                    label: model.label,
+                                    color: model.color,
+                                    identifier: NonZeroU128::try_from(id.0).ok(),
+                                    metadata: IndexMap::default(),
+                                    seed: None,
+                                    system_fingerprint: None,
+                                    finish_reason: None,
+                                }))
+                            })
+                            .unwrap_or(Creator::User(None))
+                    }
                 })
             );
         }
     }
 
-    Ok(output.to_versioned_weave())
+    if let Some(current) = input.currentNode {
+        let current = convert_old_identifier(current.0);
+        if output.contains(&current) {
+            output.set_active_tree_semantics(&current, true);
+        }
+    }
+
+    Ok(output)
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 struct LegacyWeave {
     identifier: Ulid,
+    #[serde(default)]
     models: HashMap<Ulid, LegacyModelLabel>,
+    #[serde(default)]
     modelNodes: HashMap<Ulid, HashSet<Ulid>>,
+    #[serde(default)]
     nodes: HashMap<Ulid, LegacyDocumentNode>,
+    #[serde(default)]
     rootNodes: Vec<Ulid>,
+    #[serde(default)]
     nodeChildren: HashMap<Ulid, Vec<Ulid>>,
     currentNode: Option<Ulid>,
+    #[serde(default)]
     bookmarks: HashSet<Ulid>,
 }
 
@@ -157,7 +232,7 @@ impl LegacyWeave {
         sort_node_list(&mut roots);
         self.rootNodes = roots.into_iter().map(|node| node.identifier).collect();
 
-        for (_, children) in self.nodeChildren.iter_mut() {
+        for children in self.nodeChildren.values_mut() {
             let mut children_nodes = children
                 .iter()
                 .filter_map(|id| self.nodes.get(id))
@@ -169,6 +244,7 @@ impl LegacyWeave {
                 .collect();
         }
     }
+    #[stacksafe]
     fn build_node_list(&self, id: Ulid, nodes: &mut Vec<Ulid>) {
         nodes.push(id);
 
@@ -192,18 +268,65 @@ struct LegacyDocumentNode {
     content: LegacyNodeContent,
     model: Option<Ulid>,
     parentNode: Option<Ulid>,
+    #[serde(alias = "metadata")]
     parameters: Option<MetadataMap>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Debug, Clone)]
 #[serde(untagged)]
 enum LegacyNodeContent {
     Snippet(String),
     Tokens(Vec<(f64, String)>),
 }
 
+impl<'de> Deserialize<'de> for LegacyNodeContent {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(LegacyNodeContentVisitor)
+    }
+}
+
+struct LegacyNodeContentVisitor;
+
+impl<'de> Visitor<'de> for LegacyNodeContentVisitor {
+    type Value = LegacyNodeContent;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a string or a list of [probability, token] pairs")
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(LegacyNodeContent::Snippet(value.to_string()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(LegacyNodeContent::Snippet(value))
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut tokens = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+
+        while let Some(token) = seq.next_element::<(f64, String)>()? {
+            tokens.push(token);
+        }
+
+        Ok(LegacyNodeContent::Tokens(tokens))
+    }
+}
+
 fn sort_node_list(nodes: &mut Vec<&LegacyDocumentNode>) {
-    nodes.sort_unstable_by(|a, b| {
+    nodes.sort_by(|a, b| {
         let a_tokens = if let LegacyNodeContent::Tokens(tokens) = &a.content {
             Some(tokens)
         } else {
@@ -221,13 +344,14 @@ fn sort_node_list(nodes: &mut Vec<&LegacyDocumentNode>) {
         if x && y {
             a.model.cmp(&b.model).then(
                 b_tokens.unwrap()[0]
-                    .partial_cmp(&a_tokens.unwrap()[0])
-                    .unwrap(),
+                    .0
+                    .partial_cmp(&a_tokens.unwrap()[0].0)
+                    .unwrap_or(Ordering::Equal),
             )
         } else {
             a.model
                 .cmp(&b.model)
-                .then(y.cmp(&x))
+                .then(x.cmp(&y))
                 .then(a.identifier.cmp(&b.identifier))
         }
     });

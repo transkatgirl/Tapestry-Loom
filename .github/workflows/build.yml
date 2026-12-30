@@ -21,10 +21,10 @@ jobs:
                     - os: macos-latest
                       artifact: tapestry-loom.zip
                       asset_name: tapestry-loom-macos-aarch64.zip
-                    - os: ubuntu-24.04
+                    - os: ubuntu-26.04
                       artifact: tapestry-loom.tar.xz
                       asset_name: tapestry-loom-linux-x86_64.tar.xz
-                    - os: ubuntu-24.04-arm
+                    - os: ubuntu-26.04-arm
                       artifact: tapestry-loom.tar.xz
                       asset_name: tapestry-loom-linux-aarch64.tar.xz
         steps:
@@ -36,45 +36,30 @@ jobs:
               if: startsWith(matrix.os, 'ubuntu')
               run: |
                   sudo apt update
-                  sudo apt -y install pkg-config libssl-dev libfreetype6-dev libfontconfig1-dev
+                  sudo apt -y install build-essential
             - name: Install latest Rust toolchain
               uses: actions-rust-lang/setup-rust-toolchain@v1
-            #- name: Rust Cache
-            #  uses: Swatinem/rust-cache@v2.8.2
             - name: Build
               run: |
-                  cargo build --release --locked
-                  cd tapestry-tokenize
-                  cargo build --release --locked
-                  cd ..
-                  cd migration-assistant
-                  cargo build --release --locked
-                  cd ..
+                  cargo build --release --locked --workspace --features donation-link
             - name: Compress
               if: startsWith(matrix.os, 'windows')
               run: |
                   copy target/release/tapestry-loom.exe tapestry-loom.exe
-                  copy target/release/tapestry-tokenize.exe tapestry-tokenize.exe
-                  copy target/release/tapestry-loom-migration-assistant.exe tapestry-migration-assistant.exe
-                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-tokenize.exe tapestry-migration-assistant.exe
+                  copy target/release/tapestry-loom-migration-assistant.exe tapestry-loom-migration-assistant.exe
+                  7z a -mx=9 tapestry-loom.zip tapestry-loom.exe tapestry-loom-migration-assistant.exe
             - name: Compress
               if: startsWith(matrix.os, 'macos')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-tokenize tapestry-tokenize_
-                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  mv tapestry-tokenize tapestry-tokenize__
-                  mv tapestry-tokenize_ tapestry-tokenize
-                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-tokenize tapestry-migration-assistant
+                  cp target/release/tapestry-loom-migration-assistant tapestry-loom-migration-assistant
+                  7z a -m0=lzma -mx=9 tapestry-loom.zip tapestry-loom tapestry-loom-migration-assistant
             - name: Compress
               if: startsWith(matrix.os, 'ubuntu')
               run: |
                   cp target/release/tapestry-loom tapestry-loom
-                  cp target/release/tapestry-tokenize tapestry-tokenize_
-                  cp target/release/tapestry-loom-migration-assistant tapestry-migration-assistant
-                  mv tapestry-tokenize tapestry-tokenize__
-                  mv tapestry-tokenize_ tapestry-tokenize
-                  tar -cf tapestry-loom.tar tapestry-loom tapestry-tokenize tapestry-migration-assistant
+                  cp target/release/tapestry-loom-migration-assistant tapestry-loom-migration-assistant
+                  tar -cf tapestry-loom.tar tapestry-loom tapestry-loom-migration-assistant
                   xz -9e tapestry-loom.tar
             - name: Upload files to release
               uses: svenstaro/upload-release-action@v2

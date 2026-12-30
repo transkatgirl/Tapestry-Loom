@@ -1,79 +1,79 @@
-// TODO: v1 format using IndependentWeave
+//! An implementation of Tapestry Loom's document format.
 
-use universal_weave::{rkyv::rancor::Error, versioning::VersionedBytes};
+//#![warn(missing_docs)]
+
+use std::hash::{BuildHasher, Hash};
+
+use nanorand::{RandomGen, Rng, WyRand};
+use universal_weave::{BuildableNode, Weave, hashbrown::HashMap};
 
 pub use foldhash;
 pub use jiff;
-pub use ulid;
+pub use nanorand;
+pub use similar;
+pub use unicode_segmentation;
 pub use universal_weave;
 
-pub mod hashers;
-pub mod treeless;
-pub mod v0;
-pub mod v1;
-pub mod wrappers;
+mod migrations;
 
-pub const VERSIONED_WEAVE_FILE_EXTENSION: &str = "tapestry";
+pub mod content;
+pub mod metadata;
+pub mod util;
+pub mod weave;
 
-#[non_exhaustive]
-pub enum VersionedWeave {
-    V0(v0::TapestryWeave),
-    //V1(v1::TapestryWeave),
+pub use content::{
+    Author, CounterfactualToken, Creator, InnerNodeContent, InnerNodeToken, Model, NodeContent,
+    OriginalToken, UNKNOWN_MODEL_LABEL,
+};
+pub use metadata::{MetadataMap, WeaveMetadata};
+pub use weave::{LongId, ShortId, TapestryNode, TapestryWeave};
+
+/*
+
+TODO:
+
+- Content module documentation
+- Add #[inline] to minimal functions
+
+Ideas for future formats:
+- Longest common prefix deduplication
+- Bookmark labels
+- Metadata storage for LLM-as-weaver
+
+See also: https://github.com/transkatgirl/Tapestry-Loom/blob/a232fbbb4119a8a9047ca67a8f1b0cfb772c5bb1/weave/src/document/content/mod.rs
+
+*/
+
+/// Generates a random identifier using `rng` which is guaranteed to not be present in `weave`.
+pub fn generate_id<W, K, N, T, S>(rng: &mut WyRand, weave: &W) -> K
+where
+    W: Weave<K, N, T, Nodes = HashMap<K, N, S>>,
+    K: RandomGen<WyRand, 8> + Hash + Copy + Eq + Ord,
+    N: BuildableNode<K, T>,
+    S: BuildHasher + Default + Clone,
+{
+    let mut id = rng.generate();
+
+    while weave.contains(&id) {
+        id = rng.generate();
+    }
+
+    id
 }
 
-const FORMAT_IDENTIFIER: [u8; 24] = *b"VersionedTapestryWeave__";
+/// Generates a random identifier using `rng` which is guaranteed to not be present in `weave` or `generated`.
+pub fn generate_unique_id<W, K, N, T, S>(rng: &mut WyRand, weave: &W, generated: &[K]) -> K
+where
+    W: Weave<K, N, T, Nodes = HashMap<K, N, S>>,
+    K: RandomGen<WyRand, 8> + Hash + Copy + Eq + Ord,
+    N: BuildableNode<K, T>,
+    S: BuildHasher + Default + Clone,
+{
+    let mut id = rng.generate();
 
-impl VersionedWeave {
-    pub fn from_bytes(value: &[u8]) -> Option<Result<Self, Error>> {
-        if let Some(versioned) = VersionedBytes::try_from_bytes(value, FORMAT_IDENTIFIER) {
-            match versioned.version {
-                0 => Some(v0::TapestryWeave::from_unversioned_bytes(versioned.data).map(Self::V0)),
-                //1 => Some(v1::TapestryWeave::from_unversioned_bytes(versioned.data).map(Self::V1)),
-                _ => None,
-            }
-        } else {
-            None
-        }
+    while weave.contains(&id) || generated.contains(&id) {
+        id = rng.generate();
     }
-    pub fn into_latest(self) -> v0::TapestryWeave {
-        match self {
-            Self::V0(weave) => weave,
-        }
-    }
-    /*pub fn into_latest(self) -> v1::TapestryWeave {
-        match self {
-            Self::V0(weave) => v1::TapestryWeave::from(weave),
-            Self::V1(weave) => weave,
-        }
-    }*/
-    pub fn to_bytes(self) -> Result<Vec<u8>, Error> {
-        let (version, bytes) = match self {
-            Self::V0(weave) => (0, weave.to_unversioned_bytes()?),
-            //Self::V1(weave) => (1, weave.to_unversioned_bytes()?),
-        };
 
-        Ok(to_versioned_bytes(version, &bytes))
-    }
+    id
 }
-
-fn to_versioned_bytes(version: u64, data: &[u8]) -> Vec<u8> {
-    let versioned = VersionedBytes {
-        format_identifier: FORMAT_IDENTIFIER,
-        version,
-        data,
-    };
-
-    let mut output = Vec::with_capacity(versioned.output_length());
-    versioned.to_bytes(&mut output);
-
-    output
-}
-
-// TODO:
-// - Implement v1 format based on IndependentWeave
-//   - Implement diff-based tree updates
-//   - Implement prefix-based deduplication?
-//   - Implement support for editor undo/redo
-//   - Implement event-based invalidation support for multi-user weaves
-
-// Useful reference for future v1 format: https://github.com/transkatgirl/Tapestry-Loom/blob/a232fbbb4119a8a9047ca67a8f1b0cfb772c5bb1/weave/src/document/content/mod.rs

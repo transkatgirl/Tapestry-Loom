@@ -1,6 +1,6 @@
 [package]
 name = "tapestry-weave"
-version = "0.0.0"
+version = "0.1.0"
 authors = [
 	"transkatgirl",
 ]
@@ -8,26 +8,55 @@ license = "Unlicense"
 description = "An implementation of Tapestry Loom's document format."
 edition = "2024"
 
-# TODO: Add v0 feature after completing v1 format
+[features]
+default = [ "v0" ]
+all_versions = [
+	"v0",
+]
+v0 = [
+	"universal-weave/legacy",
+	"dep:ulid",
+	"dep:chrono",
+]
 
 [dependencies]
-contracts = "0.6.7"
-rkyv = "0.8.13"
-universal-weave = { path = "../universal-weave", features = [
-	"legacy", # v0
-	"serde",  # v0
+rkyv = { version = "0.8.18", features = [
+	"little_endian",
+	"aligned",
+	"pointer_width_32",
+	"indexmap-2",
 ] }
-foldhash = "0.2.0"
-
-# v0
-ulid = { version = "1.2.1", features = [
+serde = { version = "1.0.230", features = [
+	"derive",
+	"rc",
+] }
+universal-weave = { version = "0.13.1", features = [
 	"serde",
 ] }
-serde_json = { version = "1.0.145", features = [
+foldhash = "0.2.0"
+jiff = { version = "0.2.37", features = [
+	"serde",
+] }
+nanorand = { version = "0.8.0", features = [
+	"alloc",
+	"wyrand",
+	"getrandom",
+], default-features = false }
+serde_json = { version = "1.0.157", features = [
 	"preserve_order",
+	"float_roundtrip",
 	"arbitrary_precision",
 ] }
-base64 = "0.22.1"
+base64 = "0.23.1"
+base64-serde = "0.8.0"
+similar = "3.3.0"
+unicode-segmentation = "1.14.0"
 
-# v1+
-jiff = "0.2.18"
+# v0
+ulid = { version = "3.0.0", features = [
+	"serde",
+], optional = true }
+chrono = { version = "0.4.46", features = [
+	"alloc",
+	"std",
+], default-features = false, optional = true }

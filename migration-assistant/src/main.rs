@@ -1,13 +1,19 @@
 #![allow(non_snake_case)]
 
 use std::{
-    fs,
+    fs::{self, File},
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Local};
 use clap::Parser;
-use tapestry_weave::{VersionedWeave, universal_weave::indexmap::IndexMap, v0};
+use tapestry_weave::{
+    jiff::Zoned,
+    metadata::{AuxMetadataMap, ConvertedFrom, MetadataMap, WeaveMetadata},
+    universal_weave::rkyv::util::AlignedVec,
+    weave::FILE_EXTENSION,
+    weave::TapestryWeave,
+};
 use walkdir::WalkDir;
 
 mod exoloom;
@@ -26,9 +32,11 @@ struct Cli {
     #[arg(short, long)]
     output: PathBuf,
 
-    /// Use the oldest tapestry-weave format version possible
-    #[arg(long)]
-    disable_upgrade: bool,
+    /// Serialize weaves into JSON format
+    ///
+    /// JSON serialized weaves cannot be natively read by Tapestry Loom, but they are easier to modify and can be converted back into binary weaves using migration-assistant
+    #[arg(short, long)]
+    json_output: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -47,44 +55,36 @@ fn main() -> anyhow::Result<()> {
             } else {
                 args.output.clone().join(entry.file_name())
             };
-            output.set_extension("tapestry");
+            if args.json_output {
+                output.set_extension("json");
+            } else {
+                output.set_extension("tapestry");
+            }
 
             if extension == "md" {
-                if let Some(parent) = output.parent() {
+                if let Some(parent) = output.parent()
+                    && !parent.as_os_str().is_empty()
+                {
                     fs::create_dir_all(parent)?;
                 }
 
-                migrate_markdown_weave(entry.path(), &output, !args.disable_upgrade)?;
+                migrate_markdown_weave(entry.path(), &output, args.json_output)?;
             } else if extension == "json" {
-                if let Some(parent) = output.parent() {
+                if let Some(parent) = output.parent()
+                    && !parent.as_os_str().is_empty()
+                {
                     fs::create_dir_all(parent)?;
                 }
 
-                migrate_json_weave(entry.path(), &output, !args.disable_upgrade)?;
-            } else if extension == "tapestry" {
-                if let Some(parent) = output.parent() {
+                migrate_json_weave(entry.path(), &output, args.json_output)?;
+            } else if extension == FILE_EXTENSION {
+                if let Some(parent) = output.parent()
+                    && !parent.as_os_str().is_empty()
+                {
                     fs::create_dir_all(parent)?;
                 }
 
-                assert_ne!(entry.path(), output);
-
-                if let Some(weave) = VersionedWeave::from_bytes(&fs::read(entry.path())?) {
-                    let weave = weave?;
-
-                    println!("{} -> {}", entry.path().display(), output.display());
-
-                    fs::write(
-                        output,
-                        if !args.disable_upgrade {
-                            weave.into_latest().to_versioned_weave()
-                        } else {
-                            weave
-                        }
-                        .to_bytes()?,
-                    )?;
-                } else {
-                    println!("Skipping {}", entry.path().display());
-                }
+                migrate_tapestry_weave(entry.path(), &output, args.json_output)?;
             }
         }
     }
@@ -92,30 +92,90 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn migrate_markdown_weave(
-    input_path: &Path,
-    output_path: &Path,
-    upgrade: bool,
-) -> anyhow::Result<()> {
+fn new_weave(
+    capacity: usize,
+    created: Zoned,
+    source: &'static str,
+    source_version: Option<&str>,
+) -> TapestryWeave {
+    TapestryWeave::with_capacity_and_metadata(
+        capacity,
+        WeaveMetadata {
+            title: None,
+            description: None,
+            created,
+            converted_from: vec![ConvertedFrom {
+                source: source.to_string(),
+                source_version: source_version.map(|v| v.to_string()),
+                converter: env!("CARGO_PKG_NAME").to_string(),
+                converter_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+                timestamp: Zoned::now(),
+            }],
+            metadata: MetadataMap::default(),
+            aux_metadata: AuxMetadataMap::default(),
+        },
+    )
+}
+
+fn read_weave_from_file(path: &Path) -> anyhow::Result<Option<TapestryWeave>> {
+    let mut file = File::open(path)?;
+    let size = file
+        .metadata()
+        .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
+        .ok();
+    let mut bytes: AlignedVec<16> = AlignedVec::with_capacity(size.unwrap_or(0));
+    bytes.extend_from_reader(&mut file)?;
+    drop(file);
+
+    if TapestryWeave::is_header_valid(&bytes) {
+        Ok(Some(TapestryWeave::from_bytes(&bytes)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn write_weave_to_file(path: &Path, weave: TapestryWeave, json: bool) -> anyhow::Result<()> {
+    let file = File::create(path)?;
+    let mut buffer = BufWriter::new(file);
+    if json {
+        buffer.write_all(&weave.to_json()?.into_bytes())?;
+    } else {
+        weave.to_bytes_in(&mut buffer)?;
+    }
+
+    buffer.flush()?;
+
+    Ok(())
+}
+
+fn migrate_tapestry_weave(input_path: &Path, output_path: &Path, json: bool) -> anyhow::Result<()> {
+    assert_ne!(input_path, output_path);
+
+    println!("\n> {}", input_path.display());
+
+    if let Some(weave) = read_weave_from_file(input_path)? {
+        println!("{} -> {}", input_path.display(), output_path.display());
+
+        write_weave_to_file(output_path, weave, json)?;
+    } else {
+        println!("Skipping {}", input_path.display());
+    }
+
+    Ok(())
+}
+
+fn migrate_markdown_weave(input_path: &Path, output_path: &Path, json: bool) -> anyhow::Result<()> {
     assert_ne!(input_path, output_path);
 
     let input = fs::read_to_string(input_path)?;
-    let created: DateTime<Local> = DateTime::from(fs::metadata(input_path)?.created()?);
 
-    if let Some(weave_data) = obsidian_tapestry::migrate(&input, created)? {
+    println!("\n> {}", input_path.display());
+
+    let created = Zoned::try_from(fs::metadata(input_path)?.created()?)?;
+    if let Some(weave) = obsidian_tapestry::migrate(&input, created)? {
         println!("{} -> {}", input_path.display(), output_path.display());
 
-        fs::write(
-            output_path,
-            if upgrade {
-                weave_data.into_latest().to_versioned_weave()
-            } else {
-                weave_data
-            }
-            .to_bytes()?,
-        )?;
-
-        return Ok(());
+        return write_weave_to_file(output_path, weave, json);
     }
 
     println!("Skipping {}", input_path.display());
@@ -123,40 +183,45 @@ fn migrate_markdown_weave(
     Ok(())
 }
 
-fn migrate_json_weave(input_path: &Path, output_path: &Path, upgrade: bool) -> anyhow::Result<()> {
+fn migrate_json_weave(input_path: &Path, output_path: &Path, json: bool) -> anyhow::Result<()> {
     assert_ne!(input_path, output_path);
 
     let input = fs::read_to_string(input_path)?;
-    let created: DateTime<Local> = DateTime::from(fs::metadata(input_path)?.created()?);
+    let created = Zoned::try_from(fs::metadata(input_path)?.created()?)?;
+    println!("\n> {}", input_path.display());
+
+    if let Ok(weave) = TapestryWeave::from_json_str(&input) {
+        println!("{} -> {}", input_path.display(), output_path.display());
+
+        return write_weave_to_file(output_path, weave, json);
+    }
 
     {
-        let output_weaves = loomsidian::migrate_all(&input, created)?;
+        let output_weaves = loomsidian::migrate_all(&input, created.clone())?;
 
         let has_outputs = !output_weaves.is_empty();
 
-        for (filename, weave_data) in output_weaves {
-            let output_path = output_path
+        for (filename, weave) in output_weaves {
+            let mut output_path = output_path
                 .parent()
-                .map(|p| p.to_path_buf())
+                .map(|p| p.to_owned())
                 .unwrap_or_default()
-                .join(filename)
-                .with_extension("tapestry");
+                .join(filename);
+            if json {
+                output_path.set_extension("json");
+            } else {
+                output_path.set_extension("tapestry");
+            }
 
-            if let Some(parent) = output_path.parent() {
+            if let Some(parent) = output_path.parent()
+                && !parent.as_os_str().is_empty()
+            {
                 fs::create_dir_all(parent)?;
             }
 
             println!("{} -> {}", input_path.display(), output_path.display());
 
-            fs::write(
-                output_path,
-                if upgrade {
-                    weave_data.into_latest().to_versioned_weave()
-                } else {
-                    weave_data
-                }
-                .to_bytes()?,
-            )?;
+            write_weave_to_file(&output_path, weave, json)?;
         }
 
         if has_outputs {
@@ -164,86 +229,25 @@ fn migrate_json_weave(input_path: &Path, output_path: &Path, upgrade: bool) -> a
         }
     }
 
-    if let Some(weave_data) = loomsidian::migrate(&input, created)? {
+    if let Some(weave) = loomsidian::migrate(&input, created.clone())? {
         println!("{} -> {}", input_path.display(), output_path.display());
 
-        fs::write(
-            output_path,
-            if upgrade {
-                weave_data.into_latest().to_versioned_weave()
-            } else {
-                weave_data
-            }
-            .to_bytes()?,
-        )?;
-
-        return Ok(());
+        return write_weave_to_file(output_path, weave, json);
     }
 
-    if let Some(weave_data) = exoloom::migrate(&input, created)? {
+    if let Some(weave) = exoloom::migrate(&input, created.clone())? {
         println!("{} -> {}", input_path.display(), output_path.display());
 
-        fs::write(
-            output_path,
-            if upgrade {
-                weave_data.into_latest().to_versioned_weave()
-            } else {
-                weave_data
-            }
-            .to_bytes()?,
-        )?;
-
-        return Ok(());
+        return write_weave_to_file(output_path, weave, json);
     }
 
-    if let Some(weave_data) = pyloom::migrate(&input, created)? {
+    if let Some(weave) = pyloom::migrate(&input, created)? {
         println!("{} -> {}", input_path.display(), output_path.display());
 
-        fs::write(
-            output_path,
-            if upgrade {
-                weave_data.into_latest().to_versioned_weave()
-            } else {
-                weave_data
-            }
-            .to_bytes()?,
-        )?;
-
-        return Ok(());
-    }
-
-    if let Some(weave_data) = pyloom::migrate_simple(&input, created)? {
-        println!("{} -> {}", input_path.display(), output_path.display());
-
-        fs::write(
-            output_path,
-            if upgrade {
-                weave_data.into_latest().to_versioned_weave()
-            } else {
-                weave_data
-            }
-            .to_bytes()?,
-        )?;
-
-        return Ok(());
+        return write_weave_to_file(output_path, weave, json);
     }
 
     println!("Skipping {}", input_path.display());
 
     Ok(())
-}
-
-fn new_weave_v0(
-    capacity: usize,
-    created: DateTime<Local>,
-    converted_from: &'static str,
-) -> v0::TapestryWeave {
-    v0::TapestryWeave::with_capacity(
-        capacity,
-        IndexMap::from_iter([
-            ("converted_from".to_string(), converted_from.to_string()),
-            ("created".to_string(), created.to_rfc3339()),
-            ("converted".to_string(), Local::now().to_rfc3339()),
-        ]),
-    )
 }
