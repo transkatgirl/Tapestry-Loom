@@ -99,6 +99,7 @@ tokenizers = { version = "0.23.2", features = [
 ], default-features = false }
 rfd = "0.18.0"
 hf-chat-template = "1.0.0"
+unicode-general-category = "1.1.0" # Version copied from egui repo
 # llama-cpp-4 = { version = "0.12.0", default-features = false, features = [
 # 	"openmp",
 # 	"mtmd",

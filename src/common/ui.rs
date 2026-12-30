@@ -10,7 +10,11 @@ use eframe::egui::{
 };
 use egui_keybind_fork::Keybind;
 use flagset::FlagSet;
-use tapestry_weave::universal_weave::indexmap::IndexMap;
+use tapestry_weave::{
+    unicode_segmentation::{GraphemeIndices, UnicodeSegmentation},
+    universal_weave::indexmap::IndexMap,
+};
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 /*pub fn clicked_rising_edge(response: &Response) -> bool {
     // egui default is falling-edge
@@ -529,4 +533,63 @@ pub fn label_editor(ui: &mut Ui, label: &mut String, hint_text: &str, color: &mu
             *color = Some(ui.style().visuals.hyperlink_color);
         }
     });
+}
+
+pub struct SectionBoundaries<'a> {
+    text: &'a str,
+    graphemes: GraphemeIndices<'a>,
+    lower: usize,
+    upper: usize,
+}
+
+impl<'a> SectionBoundaries<'a> {
+    pub fn new(text: &'a str) -> Self {
+        let mut graphemes = text.grapheme_indices(true);
+        graphemes.next();
+
+        let mut boundaries = Self {
+            text,
+            graphemes,
+            lower: 0,
+            upper: 0,
+        };
+        boundaries.upper = boundaries.next_boundary();
+        boundaries
+    }
+    pub fn floor(&mut self, byte_index: usize) -> usize {
+        self.seek(byte_index);
+        self.lower
+    }
+    pub fn ceil(&mut self, byte_index: usize) -> usize {
+        self.seek(byte_index);
+
+        if byte_index <= self.lower {
+            self.lower
+        } else {
+            self.upper
+        }
+    }
+    fn seek(&mut self, byte_index: usize) {
+        while self.lower < self.upper && self.upper <= byte_index {
+            self.lower = self.upper;
+            self.upper = self.next_boundary();
+        }
+    }
+    fn next_boundary(&mut self) -> usize {
+        self.graphemes
+            .find(|(start, grapheme)| {
+                self.text[..*start].ends_with('\n') || !grapheme.starts_with(is_combining_mark)
+            })
+            .map_or(self.text.len(), |(start, _)| start)
+    }
+}
+
+// Based on epaint::text::unicode::is_combining_mark
+fn is_combining_mark(char: char) -> bool {
+    matches!(
+        get_general_category(char),
+        GeneralCategory::NonspacingMark
+            | GeneralCategory::SpacingMark
+            | GeneralCategory::EnclosingMark
+    )
 }

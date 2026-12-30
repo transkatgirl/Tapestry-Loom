@@ -16,8 +16,6 @@ This is a work-in-progress rewrite; See the `main` branch for the stable version
 
 ## Known issues
 
-- Some weaves may cause the text editor to render token boundaries incorrectly
-	- This is due to a bug in egui regarding textedit underline rendering
 - UI state for closed weaves persists in memory after the weave editor UI is closed, creating a very slow memory leak
 	- This is due to a limitation of egui
 - Node operations in some views are not fully aware of view state

@@ -7,13 +7,13 @@ use eframe::egui::{
     text_edit::TextEditOutput,
 };
 use tapestry_weave::{
-    InnerNodeContent, ShortId, content::from_utf8_lossy, unicode_segmentation::GraphemeCursor,
-    universal_weave::Weave, util::RandomIdHasher, weave::wrappers::LoggedTapestryWeave,
+    InnerNodeContent, ShortId, content::from_utf8_lossy, universal_weave::Weave,
+    util::RandomIdHasher, weave::wrappers::LoggedTapestryWeave,
 };
 
 use crate::{
     common::{
-        ui::{hover_ui, rect_contains_pointer, view_contains_pointer},
+        ui::{SectionBoundaries, hover_ui, rect_contains_pointer, view_contains_pointer},
         view::View,
     },
     editor::{
@@ -161,12 +161,10 @@ impl TextEditView {
         );
 
         let mut start = 0;
+        let mut boundaries = SectionBoundaries::new(text);
 
         self.edited_snippets.retain_mut(|snippet| {
-            // workaround for egui bug
-            snippet.end = ceil_grapheme_boundary(text, snippet.end);
-
-            //snippet.end = text.ceil_char_boundary(snippet.end);
+            snippet.end = boundaries.ceil(snippet.end);
 
             mem::replace(&mut start, snippet.end) < snippet.end
         });
@@ -194,15 +192,10 @@ impl TextEditView {
         }
     }
     fn highlight(&self, ui: &Ui, weave_ui: &WeaveUi, font_id: &FontId) -> Vec<LayoutSection> {
-        let inserted = Stroke::new(
-            ui.visuals().widgets.hovered.fg_stroke.width,
-            ui.visuals().warn_fg_color,
-        );
-
         let mut sections = Vec::with_capacity(self.edited_snippets.len());
         let mut start = 0;
 
-        for (snippet_index, snippet) in self.edited_snippets.iter().enumerate() {
+        for snippet in &self.edited_snippets {
             let mut format = TextFormat {
                 font_id: font_id.clone(),
                 color: snippet.color,
@@ -210,17 +203,10 @@ impl TextEditView {
                 ..Default::default()
             };
 
-            if let Some(node) = &snippet.node {
-                if weave_ui.is_hovered(node) {
-                    format.background = ui.visuals().widgets.hovered.weak_bg_fill;
-
-                    if self.hovered_snippet == Some(snippet_index) && snippet.token_index.is_some()
-                    {
-                        format.underline = ui.visuals().widgets.hovered.bg_stroke;
-                    }
-                }
-            } else {
-                format.underline = inserted;
+            if let Some(node) = &snippet.node
+                && weave_ui.is_hovered(node)
+            {
+                format.background = ui.visuals().widgets.hovered.weak_bg_fill;
             }
 
             sections.push(LayoutSection {
@@ -240,29 +226,61 @@ impl TextEditView {
         weave_ui: &mut WeaveUi,
         ui: &Ui,
         output: &TextEditOutput,
-    ) -> Mesh {
+    ) -> (Mesh, Mesh) {
         let boundary_color = ui.visuals().widgets.inactive.bg_fill;
         let removed_color = ui.visuals().error_fg_color;
         let stroke_width = ui.visuals().widgets.hovered.fg_stroke.width;
+        let inserted_stroke = Stroke::new(stroke_width, ui.visuals().warn_fg_color);
+        let hovered_stroke = ui.visuals().widgets.hovered.bg_stroke;
 
-        let mut mesh = Mesh::default();
-        let mut paint = |rect: Rect, color: Color32| {
+        let mut boundary_mesh = Mesh::default();
+        let mut underline_mesh = Mesh::default();
+        let paint = |mesh: &mut Mesh, rect: Rect, color: Color32| {
             if ui.is_rect_visible(rect) {
                 mesh.add_colored_rect(rect, color);
             }
         };
 
         let mut last_node = None;
-        self.hovered_snippet = None;
+        let last_hovered_snippet = self.hovered_snippet.take();
 
         for (row, snippet_index, snippet, bounds) in
             snippet_pieces(&self.edited_snippets, output.galley_pos, &output.galley)
         {
+            let underline = if let Some(node) = &snippet.node {
+                if last_hovered_snippet == Some(snippet_index)
+                    && snippet.token_index.is_some()
+                    && weave_ui.is_hovered(node)
+                {
+                    Some(hovered_stroke)
+                } else {
+                    None
+                }
+            } else {
+                Some(inserted_stroke)
+            };
+
+            if let Some(stroke) = underline
+                && bounds.width() > 0.0
+            {
+                let row_bottom = output.galley_pos.y + output.galley.rows[row].max_y();
+
+                paint(
+                    &mut underline_mesh,
+                    Rect::from_x_y_ranges(
+                        bounds.x_range(),
+                        row_bottom - stroke.width / 2.0..=row_bottom + stroke.width / 2.0,
+                    ),
+                    stroke.color,
+                );
+            }
+
             if last_node
                 .replace(snippet.node)
                 .is_some_and(|last| last != snippet.node)
             {
                 paint(
+                    &mut boundary_mesh,
                     Rect::from_x_y_ranges(
                         bounds.left() - stroke_width / 2.0..=bounds.left() + stroke_width / 2.0,
                         bounds.y_range(),
@@ -305,6 +323,7 @@ impl TextEditView {
             let half_length = caret.height() / 4.0;
 
             paint(
+                &mut boundary_mesh,
                 Rect::from_x_y_ranges(
                     caret.left() - half_length..=caret.left() + half_length,
                     caret.bottom() - stroke_width..=caret.bottom(),
@@ -313,7 +332,7 @@ impl TextEditView {
             );
         }
 
-        mesh
+        (boundary_mesh, underline_mesh)
     }
     fn sync_cursor(&mut self, weave_ui: &mut WeaveUi, ui: &Ui, output: &TextEditOutput) {
         if weave_ui.cursor != self.last_cursor {
@@ -467,10 +486,11 @@ impl View<EditorShared> for TextEditView {
                 shared.ui.text.buffer = buffer;
                 shared.ui.text.dirty |= output.response.changed();
 
-                ui.painter().set(
-                    boundary_shape,
-                    self.interact_snippets(weave, &mut shared.ui, ui, &output),
-                );
+                let (boundary_mesh, underline_mesh) =
+                    self.interact_snippets(weave, &mut shared.ui, ui, &output);
+
+                ui.painter().set(boundary_shape, boundary_mesh);
+                ui.painter().add(underline_mesh);
 
                 if let Some(target) = shared.ui.autoscroll_target()
                     && !contains_pointer
@@ -493,20 +513,6 @@ impl View<EditorShared> for TextEditView {
             });
 
         shared.ui.selection = self.selection.clone();
-    }
-}
-
-fn ceil_grapheme_boundary(text: &str, byte_index: usize) -> usize {
-    let byte_index = text.ceil_char_boundary(byte_index);
-    let mut cursor = GraphemeCursor::new(byte_index, text.len(), true);
-
-    match cursor.is_boundary(text, 0) {
-        Ok(false) => cursor
-            .next_boundary(text, 0)
-            .ok()
-            .flatten()
-            .unwrap_or(text.len()),
-        _ => byte_index,
     }
 }
 

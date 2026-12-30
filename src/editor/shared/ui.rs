@@ -30,7 +30,8 @@ use ulid::Ulid;
 
 use crate::{
     common::ui::{
-        format_large_number, hover_ui, multiply_color_alpha, overlay_colors, view_contains_pointer,
+        SectionBoundaries, format_large_number, hover_ui, multiply_color_alpha, overlay_colors,
+        view_contains_pointer,
     },
     editor::settings::{
         interface::{InterfaceSettings, NodeColors, NodeSorting, TokenColors},
@@ -1332,6 +1333,7 @@ impl WeaveUi {
                     let mut offset = 0;
 
                     let mut sections = Vec::with_capacity(tokens.len());
+                    let mut boundaries = SectionBoundaries::new(&text);
 
                     for token in tokens {
                         if token.bytes.is_empty() {
@@ -1346,8 +1348,8 @@ impl WeaveUi {
                             leading_space: 0.0,
                             wrap_indent: 0.0,
                             byte_range: Range {
-                                start: ByteIndex(text.floor_char_boundary(offset)),
-                                end: ByteIndex(text.floor_char_boundary(offset + token_length)),
+                                start: ByteIndex(boundaries.floor(offset)),
+                                end: ByteIndex(boundaries.floor(offset + token_length)),
                             },
                             format: TextFormat {
                                 font_id: font_id.clone(),
