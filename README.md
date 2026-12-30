@@ -2,62 +2,24 @@
 
 A power user focused interface for LLM base models, inspired by the designs of [loom](https://github.com/socketteer/loom), [loomsidian](https://github.com/cosmicoptima/loom), [exoloom](https://exoloom.io), [logitloom](https://github.com/vgel/logitloom), [bonsai (never released)](https://youtu.be/xDPKR271jas), [wool](https://github.com/lyramakesmusic/wool), and [mikupad](https://github.com/lmg-anon/mikupad).
 
-<!--
 <details>
-
 <summary>Screenshots</summary>
 
-![](./docs/screenshots/)
+![](./docs/screenshots/canvas+edit.png)
+![](./docs/screenshots/graph+edit.png)
+![](./docs/screenshots/tree+edit+menu.png)
+![](./docs/screenshots/inference-settings.png)
 
 </details>
--->
-
-This is a work-in-progress rewrite; See the `main` branch for the stable version.
 
 ## Known issues
 
-- UI state for closed weaves persists in memory after the weave editor UI is closed, creating a very slow memory leak
-	- This is partially due to a limitation of egui, and will be addressed in a future release
 - Node operations in some views are not fully aware of view state
 	- This will be addressed in a future release
 - Automatic node expansion does not analyze alternate paths
 	- This will be addressed in a future release
 
 If you are experiencing an issue not listed here or in this [repository's active issues](https://github.com/transkatgirl/Tapestry-Loom/issues), please file an issue so that it can be fixed.
-
-## Changes
-
-> [!WARNING]
-> Weaves opened in Tapestry Loom v0.14 cannot be read by older versions. **It is strongly recommended that you back up your weaves before upgrading.**
-
-Tapestry Loom v0.14 Alpha is a complete rewrite done to add DAG-based functionality. Weaves and settings from pre-v0.14 versions are backwards compatible (if you encounter any problems, please file an issue).
-
-Changes:
-- Complete rewrite of Tapestry Loom and accompanying tools
-- New DAG-based weave format
-	- Substantially improved functionality while reducing filesize
-		- Counterfactual logprobs are always saved
-	- Reworked activation semantics to better fit DAG based weaves
-- Added client-side tokenization, replacing `tapestry-tokenize`
-- Added token entropy calculation
-- Added seed and system_fingerprint saving
-- Substantial UI improvements
-	- Overhauled editor subviews
-	- Various UI/UX tweaks
-- Improved file manager sorting
-- Improved node & token modification tracking
-- Improved text rendering & font loading
-- Improved autoscroll behavior
-- Improved keyboard shortcuts
-- Reduced interaction latency
-- Fixed generation bugs
-- Fixed tokenization bugs
-- Fixed seriation bugs
-- Fixed various UI bugs
-- Fixed `migration-assistant` bugs
-	- **It is strongly recommended that you re-run `migration-assistant` on any migrated weaves.**
-- Updated `migration-assistant`
-- Updated dependencies
 
 ## Getting started
 
@@ -68,15 +30,17 @@ Changes:
 
 Compiled binaries can be found on the [releases page](https://github.com/transkatgirl/Tapestry-Loom/releases).
 
-#### MacOS-specific instructions
+<details>
+<summary>MacOS-specific instructions</summary>
 
-Before using the app, you will need to run the following CLI command in the extracted folder:
+By default, macOS prevents unsigned software from being run by the user.
 
-```bash
-xattr -d com.apple.quarantine tapestry*
-```
+Before you can start Tapestry Loom, you will need to either:
 
-Alternatively, you can [disable Gatekeeper](https://macreports.com/how-to-disable-gatekeeper-on-mac-and-enable-the-anywhere-option-for-installing-any-software/).
+1. Remove the quarantine attribute from the downloaded files by running `xattr -d com.apple.quarantine tapestry*` in the extracted folder. You will need to do this every time you download a new release.
+2. [Disable Gatekeeper](https://macreports.com/how-to-disable-gatekeeper-on-mac-and-enable-the-anywhere-option-for-installing-any-software/), allowing unsigned software to be run without workarounds.
+
+</details>
 
 ### Compiling from source
 
@@ -146,7 +110,7 @@ If you plan on using seriation, [EmbeddingGemma 2](https://huggingface.co/ggml-o
 - /v1/chat/completions
 	- `continue_final_message` = `true`
 
-**Ollama should *not* be used** due to [bad sampling settings](https://docs.ollama.com/modelfile#valid-parameters-and-values) which [cannot be overridden in API requests](https://github.com/ollama/ollama/issues/11325), along with a lack of available base models.
+**Ollama should *never* be used** due to [bad sampling settings](https://docs.ollama.com/modelfile#valid-parameters-and-values) which [cannot be overridden in API requests](https://github.com/ollama/ollama/issues/11325), along with a lack of available base models.
 
 KoboldCpp is not recommended due to a lack of request queuing and a poor implementation of logprobs (the number of requested logprobs is entirely ignored).
 
@@ -187,13 +151,6 @@ Please [consider donating](https://github.com/sponsors/transkatgirl) to help fun
 - [ ] Take inspiration from [mikupad](https://github.com/lmg-anon/mikupad)
 - [ ] Do more experimentation with [loom](https://github.com/socketteer/loom)'s UI in order to find UX improvements which may be worth including in Tapestry Loom
 
-### Milestone 0
-
-- [ ] Finish reviewing changes between rewrite and main
-- [ ] Write documentation for rewrite
-- [ ] Push rewrite to main
-- [ ] Release version 0.14.0
-
 ### Milestone 1
 
 - [ ] **Improve application quit flow**
@@ -217,6 +174,9 @@ Please [consider donating](https://github.com/sponsors/transkatgirl) to help fun
 - [ ] Add setting to auto-apply textedit diff
 - [ ] Add within-document search
 
-### Speculative ideas
+### Speculative ideas (WIP)
+
+- [ ] Replace the tree view's current layout with a [DAG minimap](https://x.com/hamiltonulmer/status/2106094807424864585)
+	- Removing use of egui CollapsingState also reduces memory usage
 
 See [v0.13x plans](https://github.com/transkatgirl/Tapestry-Loom/blob/da4a888a2281eee500cb291d266e0a569234483a/README.md), [original rewrite plans](https://github.com/transkatgirl/Tapestry-Loom/blob/c8ccca0079ae186fcc7a70b955b2d2b123082d63/README.md)

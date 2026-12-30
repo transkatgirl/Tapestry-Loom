@@ -1,5 +1,10 @@
 # Getting Started
 
+You may find it easier to follow along using the [example weaves](./docs/example-weaves/).
+
+> [!IMPORTANT]
+> Documentation for Tapestry Loom v0.14 is incomplete. In the meantime, you can view [v0.13's Getting Started document](https://github.com/transkatgirl/Tapestry-Loom/blob/87ae735ef4e6b9c2a5214902decbf13cbb5c3216/Getting%20Started.md).
+
 Tapestry Loom is built around views and subviews.
 
 There are three types of views: Files (file manager), Settings (application-wide), and editors. Unlike the other two views, editors contain multiple subviews and you can have an arbitrary number of editors open.
@@ -102,7 +107,7 @@ In this section, we'll explore the power user features of Tapestry Loom.
 
 ### Subviews
 
-#### Modifier-clicking
+### Modifier actions
 
 ### Inference parameters
 
