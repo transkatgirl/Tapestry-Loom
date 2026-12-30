@@ -23,7 +23,7 @@ pub fn seriate<T>(embeddings: Vec<(T, Vec<f32>)>) -> Vec<T> {
 }
 
 fn seriate_inner(embeddings: Vec<Vec<f32>>) -> Vec<usize> {
-    let mut distances = vec![vec![0; embeddings.len() + 1]; embeddings.len() + 1];
+    let mut distances = vec![vec![0; embeddings.len()]; embeddings.len()];
 
     for (row, row_embedding) in embeddings.iter().enumerate() {
         for (column, column_embedding) in embeddings.iter().enumerate().skip(row + 1) {
@@ -34,15 +34,15 @@ fn seriate_inner(embeddings: Vec<Vec<f32>>) -> Vec<usize> {
         }
     }
 
-    let path_boundary = embeddings.len();
-
     drop(embeddings);
 
-    let mut solved = DistanceMatrix::new(distances).solve(10);
+    let mut solved = DistanceMatrix::new(distances.clone()).solve(10);
 
-    if let Some(position) = solved.iter().position(|index| *index == path_boundary) {
-        solved.rotate_left(position);
-        solved.remove(0);
+    let cut = (0..solved.len())
+        .max_by_key(|position| distances[solved[*position]][solved[(position + 1) % solved.len()]]);
+
+    if let Some(position) = cut {
+        solved.rotate_left(position + 1);
     }
 
     solved
