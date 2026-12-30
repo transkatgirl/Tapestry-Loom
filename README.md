@@ -147,7 +147,6 @@ If you plan on using seriation, [EmbeddingGemma 2](https://huggingface.co/ggml-o
 		- Must be removed when using `echo` = `true`
 - /v1/chat/completions
 	- `continue_final_message` = `true`
-	- `add_generation_prompt` = `false`
 
 **Ollama should *not* be used** due to [bad sampling settings](https://docs.ollama.com/modelfile#valid-parameters-and-values) which [cannot be overridden in API requests](https://github.com/ollama/ollama/issues/11325), along with a lack of available base models.
 
