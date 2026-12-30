@@ -96,7 +96,7 @@ This may sound complex, but experiencing it hands-on makes it easier to grasp.
 
 ### Saving your weave to disk
 
-## Advanced editor usage
+## Advanced usage
 
 In this section, we'll explore the power user features of Tapestry Loom.
 
@@ -109,6 +109,8 @@ In this section, we'll explore the power user features of Tapestry Loom.
 ### Document metadata
 
 ### Keyboard shortcuts
+
+### Client-side tokenization
 
 ### Debug logging
 
