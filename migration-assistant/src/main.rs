@@ -35,8 +35,8 @@ struct Cli {
     /// Serialize weaves into JSON format
     ///
     /// JSON serialized weaves cannot be natively read by Tapestry Loom, but they are easier to modify and can be converted back into binary weaves using migration-assistant
-    #[arg(long)]
-    output_debug_json: bool,
+    #[arg(short, long)]
+    json_output: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -55,7 +55,7 @@ fn main() -> anyhow::Result<()> {
             } else {
                 args.output.clone().join(entry.file_name())
             };
-            if args.output_debug_json {
+            if args.json_output {
                 output.set_extension("json");
             } else {
                 output.set_extension("tapestry");
@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
                     fs::create_dir_all(parent)?;
                 }
 
-                migrate_markdown_weave(entry.path(), &output, args.output_debug_json)?;
+                migrate_markdown_weave(entry.path(), &output, args.json_output)?;
             } else if extension == "json" {
                 if let Some(parent) = output.parent()
                     && !parent.as_os_str().is_empty()
@@ -76,7 +76,7 @@ fn main() -> anyhow::Result<()> {
                     fs::create_dir_all(parent)?;
                 }
 
-                migrate_json_weave(entry.path(), &output, args.output_debug_json)?;
+                migrate_json_weave(entry.path(), &output, args.json_output)?;
             } else if extension == FILE_EXTENSION {
                 if let Some(parent) = output.parent()
                     && !parent.as_os_str().is_empty()
@@ -84,7 +84,7 @@ fn main() -> anyhow::Result<()> {
                     fs::create_dir_all(parent)?;
                 }
 
-                migrate_tapestry_weave(entry.path(), &output, args.output_debug_json)?;
+                migrate_tapestry_weave(entry.path(), &output, args.json_output)?;
             }
         }
     }

@@ -32,7 +32,7 @@ The migration assistant requires the following CLI arguments:
 
 - \-\-input = Folder to scan for weaves to convert
 - \-\-output = Folder to output migrated weaves into
-- \-\-output-debug-json = Output weaves in JSON format
+- \-\-json-output = Output weaves in JSON format
 
 The folder structure from the input folder will be replicated within the output folder.
 
