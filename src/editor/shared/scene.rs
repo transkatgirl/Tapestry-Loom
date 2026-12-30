@@ -205,7 +205,7 @@ impl SceneCamera {
             weave_view,
             |id| node_bounds(passthrough, id),
             view_contains_pointer(ui),
-            ui.input(|input| input.modifiers.any()),
+            weave_ui.modifier_pressed(ui),
         );
 
         let response = Scene::new()

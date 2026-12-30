@@ -54,6 +54,7 @@ pub struct WeaveUi {
     last_opened_changed: bool,
     hovered: Option<ShortId>,
     last_hovered: Option<ShortId>,
+    override_modifier: bool,
     scroll_to: Option<ShortId>,
     pending_token_action: Option<(ShortId, usize, TokenAction)>,
     pub fit: LayoutFit,
@@ -80,6 +81,9 @@ impl WeaveUi {
     }
     fn generate_id(&mut self, weave: &LoggedTapestryWeave) -> ShortId {
         tapestry_weave::generate_id(&mut self.rng, weave)
+    }
+    pub fn modifier_pressed(&self, ui: &Ui) -> bool {
+        ui.input(|input| input.modifiers.any()) && !self.override_modifier
     }
     pub fn apply_text(&mut self, weave: &mut LoggedTapestryWeave) -> bool {
         let dirty = mem::take(&mut self.text.dirty);
@@ -110,10 +114,10 @@ impl WeaveUi {
             self.cursor = None;
         }
 
+        self.scroll_to = updated.last().copied();
         self.handle_shortcuts(weave, shortcuts);
 
         self.selection = None;
-        self.scroll_to = updated.last().copied();
         if self.last_hovered != self.hovered && self.hovered.is_some() {
             self.scroll_to = self.hovered;
         }
@@ -200,6 +204,8 @@ impl WeaveUi {
         }
     }
     fn handle_shortcuts(&mut self, weave: &mut LoggedTapestryWeave, shortcuts: FlagSet<Shortcuts>) {
+        self.override_modifier = false;
+
         if shortcuts.contains(Shortcuts::AddChild) {
             let identifier = self.generate_id(weave);
 
@@ -374,24 +380,28 @@ impl WeaveUi {
             {
                 self.cursor = Some(parent);
                 self.scroll_to = Some(parent);
+                self.override_modifier = true;
             }
             if shortcuts.contains(Shortcuts::MoveToChild)
                 && let Some(child) = weave.get_primary_child(&cursor)
             {
                 self.cursor = Some(child);
                 self.scroll_to = Some(child);
+                self.override_modifier = true;
             }
             if shortcuts.contains(Shortcuts::MoveToPreviousSibling)
                 && let Some(previous) = weave.get_previous_sibling(&cursor, true)
             {
                 self.cursor = Some(previous);
                 self.scroll_to = Some(previous);
+                self.override_modifier = true;
             }
             if shortcuts.contains(Shortcuts::MoveToNextSibling)
                 && let Some(next) = weave.get_next_sibling(&cursor, true)
             {
                 self.cursor = Some(next);
                 self.scroll_to = Some(next);
+                self.override_modifier = true;
             }
 
             if shortcuts.contains(Shortcuts::ToggleNodeCollapsed) {
@@ -653,7 +663,7 @@ impl WeaveUi {
         }
 
         if !view_contains_pointer(ui) || self.cursor == self.scroll_to {
-            Some(AutoscrollData::new(ui))
+            Some(AutoscrollData::new(ui, self))
         } else {
             None
         }
@@ -1498,7 +1508,7 @@ impl WeaveUi {
         let style = ui.style_mut();
         style.wrap_mode = Some(TextWrapMode::Extend);
 
-        let is_modifier_pressed = ui.input(|input| input.modifiers.any());
+        let modifier_pressed = self.modifier_pressed(ui);
 
         let generate_response = ui.button("Generate completions");
         if generate_response.clicked() {
@@ -1534,7 +1544,7 @@ impl WeaveUi {
 
         ui.separator();
 
-        let add_child_response = ui.button(if !is_modifier_pressed || node.active {
+        let add_child_response = ui.button(if !modifier_pressed || node.active {
             "Create child"
         } else {
             "Create active child"
@@ -1558,7 +1568,7 @@ impl WeaveUi {
             }
         };
 
-        let add_sibling_response = ui.button(if !is_modifier_pressed {
+        let add_sibling_response = ui.button(if !modifier_pressed {
             "Create sibling"
         } else {
             "Create active sibling"
@@ -1659,15 +1669,14 @@ impl WeaveUi {
         let style = ui.style_mut();
         style.wrap_mode = Some(TextWrapMode::Extend);
 
-        let is_modifier_pressed = ui.input(|input| input.modifiers.any());
+        let modifier_pressed = self.modifier_pressed(ui);
 
         if flags.contains(DocumentContextFlags::Roots) {
-            let add_child_response =
-                ui.button(if !is_modifier_pressed || weave.roots().is_empty() {
-                    "Create root"
-                } else {
-                    "Create active root"
-                });
+            let add_child_response = ui.button(if !modifier_pressed || weave.roots().is_empty() {
+                "Create root"
+            } else {
+                "Create active root"
+            });
             if add_child_response.clicked() {
                 let identifier = self.generate_id(weave);
                 let active = add_child_response.clicked_with_open_in_background()
@@ -1765,8 +1774,7 @@ impl WeaveUi {
     pub fn node_tooltip(&mut self, node: &TapestryNode, ui: &mut Ui) {
         ui.set_max_width(ui.spacing().tooltip_width);
 
-        let modifier_pressed = ui.input(|i| i.modifiers.any());
-
+        let modifier_pressed = self.modifier_pressed(ui);
         let color = self.creator_color(ui, node);
 
         match &node.contents.creator {
@@ -2041,7 +2049,7 @@ impl WeaveUi {
         ui: &mut Ui,
         flags: FlagSet<ButtonFlags>,
     ) {
-        let is_modifier_pressed = ui.input(|input| input.modifiers.any());
+        let modifier_pressed = self.modifier_pressed(ui);
 
         if flags.contains(ButtonFlags::Rtl) {
             if flags.contains(ButtonFlags::Collapse) {
@@ -2087,7 +2095,7 @@ impl WeaveUi {
             if flags.contains(ButtonFlags::Add) {
                 let add_response =
                     ui.button("\u{E40C}")
-                        .on_hover_text(if !is_modifier_pressed || node.active {
+                        .on_hover_text(if !modifier_pressed || node.active {
                             "Add node"
                         } else {
                             "Add active node"
@@ -2113,13 +2121,11 @@ impl WeaveUi {
             }
 
             if flags.contains(ButtonFlags::Generate) {
-                let generate_response =
-                    ui.button("\u{E5CE}")
-                        .on_hover_text(if !is_modifier_pressed {
-                            "Generate completions"
-                        } else {
-                            "Generate completions & focus node"
-                        });
+                let generate_response = ui.button("\u{E5CE}").on_hover_text(if !modifier_pressed {
+                    "Generate completions"
+                } else {
+                    "Generate completions & focus node"
+                });
                 if generate_response.clicked() {
                     let prefix = PromptSegment::from_contents(weave.path_content(&node.id)); // TODO: take prefix as argument
 
@@ -2182,13 +2188,11 @@ impl WeaveUi {
             };
 
             if flags.contains(ButtonFlags::Generate) {
-                let generate_response =
-                    ui.button("\u{E5CE}")
-                        .on_hover_text(if !is_modifier_pressed {
-                            "Generate completions"
-                        } else {
-                            "Generate completions & focus node"
-                        });
+                let generate_response = ui.button("\u{E5CE}").on_hover_text(if !modifier_pressed {
+                    "Generate completions"
+                } else {
+                    "Generate completions & focus node"
+                });
                 if generate_response.clicked() {
                     let prefix = PromptSegment::from_contents(weave.path_content(&node.id)); // TODO: take prefix as argument
 
@@ -2213,7 +2217,7 @@ impl WeaveUi {
             if flags.contains(ButtonFlags::Add) {
                 let add_response =
                     ui.button("\u{E40C}")
-                        .on_hover_text(if !is_modifier_pressed || node.active {
+                        .on_hover_text(if !modifier_pressed || node.active {
                             "Add node"
                         } else {
                             "Add active node"
@@ -2299,16 +2303,19 @@ pub struct LabelOptions {
 #[derive(Debug, Clone, Copy)]
 pub struct AutoscrollData {
     max_autoscroll_height: f32,
+    override_modifier: bool,
 }
 
 impl AutoscrollData {
-    pub fn new(ui: &Ui) -> Self {
+    pub fn new(ui: &Ui, weave_ui: &WeaveUi) -> Self {
         Self {
             max_autoscroll_height: ui.available_size_before_wrap().y,
+            override_modifier: weave_ui.override_modifier,
         }
     }
     pub fn allows(&self, ui: &Ui, height: f32) -> bool {
-        self.max_autoscroll_height >= height && !ui.input(|input| input.modifiers.any())
+        self.max_autoscroll_height >= height
+            && !(ui.input(|input| input.modifiers.any()) && !self.override_modifier)
     }
 }
 

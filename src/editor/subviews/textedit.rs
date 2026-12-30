@@ -426,7 +426,7 @@ impl View<EditorShared> for TextEditView {
         let first_row_min_height = ui.fonts_mut(|fonts| fonts.row_height(&font_id));
 
         let contains_pointer = view_contains_pointer(ui);
-        let autoscroll = AutoscrollData::new(ui);
+        let autoscroll = AutoscrollData::new(ui, &shared.ui);
 
         ScrollArea::vertical()
             .auto_shrink(false)
