@@ -17,7 +17,7 @@ This is a work-in-progress rewrite; See the `main` branch for the stable version
 ## Known issues
 
 - UI state for closed weaves persists in memory after the weave editor UI is closed, creating a very slow memory leak
-	- This is due to a limitation of egui
+	- This is partially due to a limitation of egui, and will be addressed in a future release
 - Node operations in some views are not fully aware of view state
 	- This will be addressed in a future release
 - Automatic node expansion does not analyze alternate paths
