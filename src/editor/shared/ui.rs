@@ -373,21 +373,25 @@ impl WeaveUi {
                 && let Some(parent) = weave.get_primary_parent(&cursor)
             {
                 self.cursor = Some(parent);
+                self.scroll_to = Some(parent);
             }
             if shortcuts.contains(Shortcuts::MoveToChild)
                 && let Some(child) = weave.get_primary_child(&cursor)
             {
                 self.cursor = Some(child);
+                self.scroll_to = Some(child);
             }
             if shortcuts.contains(Shortcuts::MoveToPreviousSibling)
                 && let Some(previous) = weave.get_previous_sibling(&cursor, true)
             {
                 self.cursor = Some(previous);
+                self.scroll_to = Some(previous);
             }
             if shortcuts.contains(Shortcuts::MoveToNextSibling)
                 && let Some(next) = weave.get_next_sibling(&cursor, true)
             {
                 self.cursor = Some(next);
+                self.scroll_to = Some(next);
             }
 
             if shortcuts.contains(Shortcuts::ToggleNodeCollapsed) {
