@@ -320,7 +320,10 @@ impl eframe::App for App {
 
         self.container.behavior.shared.post_ui(ui);
 
-        if ui.output(|output| !output.events.is_empty()) {
+        if ui.output(|output| !output.events.is_empty())
+            || !self.container.behavior.shared.shortcuts.editor.is_empty()
+            || !self.container.behavior.shared.shortcuts.global.is_empty()
+        {
             let threshold = Duration::from_secs_f32(0.25 / refresh_rate);
 
             if ui.current_pass_index() == 0 {
