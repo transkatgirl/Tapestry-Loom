@@ -7,8 +7,8 @@ use eframe::egui::{
     text_edit::TextEditOutput,
 };
 use tapestry_weave::{
-    InnerNodeContent, ShortId, content::from_utf8_lossy, universal_weave::Weave,
-    util::RandomIdHasher, weave::wrappers::LoggedTapestryWeave,
+    InnerNodeContent, ShortId, content::from_utf8_lossy, unicode_segmentation::GraphemeCursor,
+    universal_weave::Weave, util::RandomIdHasher, weave::wrappers::LoggedTapestryWeave,
 };
 
 use crate::{
@@ -163,7 +163,10 @@ impl TextEditView {
         let mut start = 0;
 
         self.edited_snippets.retain_mut(|snippet| {
-            snippet.end = text.ceil_char_boundary(snippet.end);
+            // workaround for egui bug
+            snippet.end = ceil_grapheme_boundary(text, snippet.end);
+
+            //snippet.end = text.ceil_char_boundary(snippet.end);
 
             mem::replace(&mut start, snippet.end) < snippet.end
         });
@@ -490,6 +493,20 @@ impl View<EditorShared> for TextEditView {
             });
 
         shared.ui.selection = self.selection.clone();
+    }
+}
+
+fn ceil_grapheme_boundary(text: &str, byte_index: usize) -> usize {
+    let byte_index = text.ceil_char_boundary(byte_index);
+    let mut cursor = GraphemeCursor::new(byte_index, text.len(), true);
+
+    match cursor.is_boundary(text, 0) {
+        Ok(false) => cursor
+            .next_boundary(text, 0)
+            .ok()
+            .flatten()
+            .unwrap_or(text.len()),
+        _ => byte_index,
     }
 }
 
