@@ -20,7 +20,7 @@ use crate::{
 };
 
 mod document;
-mod interface;
+pub mod interface;
 mod migrations;
 pub mod shortcuts;
 
@@ -28,6 +28,7 @@ pub mod shortcuts;
 pub struct SettingsView {
     first_frame: bool,
     visible: bool,
+    last_zoom: f32,
 }
 
 impl Default for SettingsView {
@@ -35,6 +36,7 @@ impl Default for SettingsView {
         Self {
             first_frame: true,
             visible: false,
+            last_zoom: InterfaceSettings::default().scale,
         }
     }
 }
@@ -47,6 +49,11 @@ impl View<AppShared> for SettingsView {
         if self.first_frame {
             shared.settings.interface.apply(ctx);
             self.first_frame = false;
+        }
+
+        if self.last_zoom != ctx.zoom_factor() {
+            self.last_zoom = ctx.zoom_factor();
+            shared.settings.interface.scale = self.last_zoom;
         }
 
         if !self.visible {

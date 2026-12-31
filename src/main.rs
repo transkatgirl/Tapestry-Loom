@@ -32,6 +32,7 @@ use crate::{
     inference::InferenceEngine,
     settings::{
         Settings, SettingsView,
+        interface::InterfaceSettings,
         shortcuts::{GlobalShortcuts, Shortcuts},
     },
 };
@@ -114,8 +115,8 @@ impl App {
             *memory = Memory::default();
         });
         cc.egui_ctx.options_mut(|options| {
-            options.theme_preference = egui::ThemePreference::Dark;
-            options.zoom_factor = 1.25;
+            options.theme_preference = InterfaceSettings::default().theme;
+            options.zoom_factor = InterfaceSettings::default().scale;
         });
         cc.egui_ctx.all_styles_mut(|style| {
             style.animation_time = 0.0;

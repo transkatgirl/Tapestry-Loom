@@ -112,17 +112,15 @@ impl Default for ShortcutSettings {
     fn default() -> Self {
         Self {
             generate_at_cursor: Some(KeyboardShortcut {
-                modifiers: Modifiers::COMMAND,
+                modifiers: Modifiers::CTRL,
                 logical_key: Key::Space,
             }),
             generate_fim_at_cursor: Some(KeyboardShortcut {
-                modifiers: Modifiers::COMMAND.plus(Modifiers::ALT),
+                modifiers: Modifiers::CTRL.plus(Modifiers::ALT),
                 logical_key: Key::Space,
             }),
             generate_continuations_at_cursor: Some(KeyboardShortcut {
-                modifiers: Modifiers::COMMAND
-                    .plus(Modifiers::ALT)
-                    .plus(Modifiers::SHIFT),
+                modifiers: Modifiers::CTRL.plus(Modifiers::ALT).plus(Modifiers::SHIFT),
                 logical_key: Key::Space,
             }),
             apply_text_changes: Some(KeyboardShortcut {

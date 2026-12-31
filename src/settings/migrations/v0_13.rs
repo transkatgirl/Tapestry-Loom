@@ -101,7 +101,6 @@ impl From<UISettings> for InterfaceSettings {
 
                 editor
             },
-            ..Default::default()
         }
     }
 }
