@@ -42,7 +42,7 @@ nanorand = { version = "0.8.0", features = [
 	"wyrand",
 	"getrandom",
 ], default-features = false }
-serde_json = { version = "1.0.157", features = [
+serde_json = { version = "1.0.158", features = [
 	"preserve_order",
 	"float_roundtrip",
 	"arbitrary_precision",

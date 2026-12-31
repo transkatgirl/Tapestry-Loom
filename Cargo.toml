@@ -41,12 +41,12 @@ env_logger = { version = "0.11.13", features = [
 log = { version = "0.4.35", features = [
 	"release_max_level_debug",
 ] }
-mimalloc = "0.1.52"
+mimalloc = "3.7.3"
 serde = { version = "1.0.230", features = [
 	"derive",
 	"rc",
 ] }
-serde_json = { version = "1.0.157", features = [
+serde_json = { version = "1.0.158", features = [
 	"preserve_order",
 	"float_roundtrip",
 	"arbitrary_precision",
@@ -55,7 +55,7 @@ ron = { version = "0.12.3", features = [
 	"indexmap",
 	"integer128",
 ] }
-reqwest = { version = "0.13.5", features = [
+reqwest = { version = "0.13.6", features = [
 	"json",
 	"gzip",
 	"brotli",
@@ -69,7 +69,7 @@ anyhow = "1.0.105"
 dirs-next = "2.0.0"
 egui_tiles = "0.19.0"
 egui-notify = { git = "https://github.com/LaVashikk/egui-notify-38.git", rev = "7f6ef8939c7ba1391d70b3ca34c53108b50bcd17" }
-tokio = { version = "1.55.0", features = [
+tokio = { version = "1.55.1", features = [
 	"full",
 	"parking_lot",
 ] }
@@ -86,7 +86,7 @@ flagset = { version = "0.4.7", features = [
 ml-distance = "1.0.1"
 elkai-rs = "0.1.7"
 base64 = "0.23.1"
-lru = "0.19.2"
+lru = "0.19.3"
 ulid = { version = "3.0.0", features = [
 	"serde",
 ] }
