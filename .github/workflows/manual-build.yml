@@ -16,6 +16,9 @@ jobs:
                     - os: windows-latest
                       artifact: tapestry-loom.zip
                       artifact_name: tapestry-loom-windows-x86_64
+                    - os: windows-11-arm
+                      artifact: tapestry-loom.zip
+                      asset_name: tapestry-loom-windows-aarch64.zip
                     - os: macos-latest
                       artifact: tapestry-loom.zip
                       artifact_name: tapestry-loom-macos-aarch64
