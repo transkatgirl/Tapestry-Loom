@@ -69,6 +69,7 @@ fn main() -> Result<(), anyhow::Error> {
             persist_window: true,
             persistence_path: Some(storage_dir.join("app.ron")),
             system_font_fallback: true,
+            #[cfg(not(target_os = "windows"))] // disabled on windows due to vulkan/dx12 weirdness
             wgpu_options: WgpuConfiguration::default().with_surface_config(SurfaceConfig {
                 present_mode: PresentMode::AutoNoVsync,
                 desired_maximum_frame_latency: Some(1),
