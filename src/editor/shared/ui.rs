@@ -87,13 +87,12 @@ impl WeaveUi {
         ui.input(|input| input.modifiers.any()) && !self.override_modifier
     }
     pub fn apply_text(&mut self, weave: &mut LoggedTapestryWeave) -> bool {
-        let dirty = mem::take(&mut self.text.dirty);
-
-        if dirty {
-            weave.update_active_text_str(&self.text.buffer, &self.user, || self.rng.generate());
+        if let Some(text) = self.text.apply() {
+            weave.update_active_text_str(text, &self.user, || self.rng.generate());
+            true
+        } else {
+            false
         }
-
-        dirty
     }
     pub fn apply_actions(&mut self, weave: &mut LoggedTapestryWeave) {
         self.apply_text(weave);
@@ -2388,6 +2387,16 @@ impl AutoscrollData {
 pub struct PendingText {
     pub buffer: String,
     pub dirty: bool,
+    pub discarded: bool,
+}
+
+impl PendingText {
+    pub fn discard(&mut self) {
+        self.discarded = mem::take(&mut self.dirty);
+    }
+    pub fn apply(&mut self) -> Option<&String> {
+        mem::take(&mut self.dirty).then_some(&self.buffer)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

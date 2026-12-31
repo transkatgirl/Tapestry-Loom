@@ -21,6 +21,8 @@ pub struct ShortcutSettings {
     #[serde(default)]
     pub apply_text_changes: Option<KeyboardShortcut>,
     #[serde(default)]
+    pub discard_text_changes: Option<KeyboardShortcut>,
+    #[serde(default)]
     pub toggle_node_active: Option<KeyboardShortcut>,
     #[serde(default)]
     pub toggle_node_bookmarked: Option<KeyboardShortcut>,
@@ -113,13 +115,28 @@ impl Default for ShortcutSettings {
                 modifiers: Modifiers::COMMAND,
                 logical_key: Key::Space,
             }),
-            generate_fim_at_cursor: None,
-            generate_continuations_at_cursor: None,
+            generate_fim_at_cursor: Some(KeyboardShortcut {
+                modifiers: Modifiers::COMMAND.plus(Modifiers::ALT),
+                logical_key: Key::Space,
+            }),
+            generate_continuations_at_cursor: Some(KeyboardShortcut {
+                modifiers: Modifiers::COMMAND
+                    .plus(Modifiers::ALT)
+                    .plus(Modifiers::SHIFT),
+                logical_key: Key::Space,
+            }),
             apply_text_changes: Some(KeyboardShortcut {
                 modifiers: Modifiers::COMMAND,
                 logical_key: Key::P,
             }),
-            toggle_node_active: None,
+            discard_text_changes: Some(KeyboardShortcut {
+                modifiers: Modifiers::COMMAND,
+                logical_key: Key::D,
+            }),
+            toggle_node_active: Some(KeyboardShortcut {
+                modifiers: Modifiers::COMMAND,
+                logical_key: Key::M,
+            }),
             toggle_node_bookmarked: None,
 
             add_child: None,
@@ -182,10 +199,7 @@ impl Default for ShortcutSettings {
             toggle_colors: None,
             toggle_color_override: None,
             toggle_probabilities: None,
-            toggle_automatic_scrolling: Some(KeyboardShortcut {
-                modifiers: Modifiers::COMMAND,
-                logical_key: Key::D,
-            }),
+            toggle_automatic_scrolling: None,
 
             toggle_node_collapsed: None,
             collapse_all_visible_inactive: None,
@@ -464,7 +478,13 @@ impl ShortcutSettings {
                 Shortcuts::ActivateHoveredAlternate,
             );
 
-            // always lowest priority
+            // text changes are always lowest priority
+            update_shortcut_flag(
+                input,
+                shortcuts,
+                &self.discard_text_changes,
+                Shortcuts::DiscardTextChanges,
+            );
             update_shortcut_flag(
                 input,
                 shortcuts,
@@ -500,6 +520,12 @@ impl Edit<SettingsShared<'_>> for ShortcutSettings {
             &mut self.apply_text_changes,
             "keybind-apply_text_changes",
             "Apply text changes",
+        );
+        shortcut_ui(
+            ui,
+            &mut self.discard_text_changes,
+            "keybind-discard_text_changes",
+            "Discard text changes",
         );
         shortcut_ui(
             ui,
@@ -759,6 +785,7 @@ flags! {
         ToggleNodeBookmarked,
         ToggleNodeActive,
         ApplyTextChanges,
+        DiscardTextChanges,
 
         AddChild,
         AddSibling,

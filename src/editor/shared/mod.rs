@@ -28,6 +28,7 @@ use crate::{
     },
     editor::{
         preload::EditorPreloadHandle,
+        settings::shortcuts::Shortcuts,
         shared::{
             disk::{DiskTask, DiskTaskData, block_until_read, block_until_write},
             ui::WeaveUi,
@@ -136,6 +137,7 @@ impl EditorShared {
     }
     pub fn logic(&mut self, ctx: &Context, force_close: impl FnOnce(), shared: &mut AppShared) {
         self.weave_changed = false;
+        self.ui.text.discarded = false;
 
         if self.close_now {
             self.prepare_for_close(shared);
@@ -192,6 +194,10 @@ impl EditorShared {
             } else {
                 FlagSet::empty()
             };
+
+            if shortcuts.contains(Shortcuts::DiscardTextChanges) {
+                self.ui.text.discard();
+            }
 
             // includes Shortcuts::ApplyTextChanges
             if !shortcuts.is_empty()

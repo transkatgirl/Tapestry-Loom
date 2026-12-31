@@ -4,7 +4,7 @@ use eframe::egui::{
     Color32, Context, FontId, Frame, Galley, Id, Margin, Mesh, Pos2, Rect, ScrollArea, Sense,
     Shape, Stroke, TextBuffer, TextEdit, TextFormat, TextStyle, Ui, WidgetText,
     text::{ByteIndex, CCursor, CCursorRange, LayoutJob, LayoutSection, TextWrapping},
-    text_edit::TextEditOutput,
+    text_edit::{TextEditOutput, TextEditState},
 };
 use tapestry_weave::{
     InnerNodeContent, ShortId, content::from_utf8_lossy, universal_weave::Weave,
@@ -395,6 +395,22 @@ impl TextEditView {
             }
         }
     }
+    fn discard(&mut self, shared: &EditorShared, ctx: &Context) {
+        let id = Id::unique((shared.id.0, "textedit"));
+
+        if let Some(selection) = &self.selection
+            && selection.end > self.divergence
+            && let Some(mut state) = TextEditState::load(ctx, id)
+        {
+            state
+                .cursor
+                .set_char_range(Some(CCursorRange::one(char_index(
+                    &shared.ui.text.buffer,
+                    selection.start.min(self.divergence),
+                ))));
+            state.store(ctx, id);
+        }
+    }
 }
 
 impl View<EditorShared> for TextEditView {
@@ -411,11 +427,16 @@ impl View<EditorShared> for TextEditView {
         let clicked_outside = !pointer_inside
             && ctx.input(|input| input.pointer.any_down() || input.pointer.any_released());
 
-        let applied = (pointer_left || clicked_outside)
+        let mut applied = (pointer_left || clicked_outside)
             && shared
                 .weave
                 .as_mut()
                 .is_some_and(|weave| shared.ui.apply_text(weave));
+
+        if shared.ui.text.discarded {
+            self.discard(shared, ctx);
+            applied = true;
+        }
 
         if applied || shared.weave_changed || shared.ui.settings_changed {
             self.built = false;
