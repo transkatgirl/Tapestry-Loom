@@ -15,6 +15,10 @@ pub struct ShortcutSettings {
     #[serde(default)]
     pub generate_at_cursor: Option<KeyboardShortcut>,
     #[serde(default)]
+    pub generate_fim_at_cursor: Option<KeyboardShortcut>,
+    #[serde(default)]
+    pub generate_continuations_at_cursor: Option<KeyboardShortcut>,
+    #[serde(default)]
     pub apply_text_changes: Option<KeyboardShortcut>,
     #[serde(default)]
     pub toggle_node_active: Option<KeyboardShortcut>,
@@ -109,6 +113,8 @@ impl Default for ShortcutSettings {
                 modifiers: Modifiers::COMMAND,
                 logical_key: Key::Space,
             }),
+            generate_fim_at_cursor: None,
+            generate_continuations_at_cursor: None,
             apply_text_changes: Some(KeyboardShortcut {
                 modifiers: Modifiers::COMMAND,
                 logical_key: Key::P,
@@ -217,6 +223,18 @@ impl ShortcutSettings {
                 shortcuts,
                 &self.generate_at_cursor,
                 Shortcuts::GenerateAtCursor,
+            );
+            update_shortcut_flag(
+                input,
+                shortcuts,
+                &self.generate_fim_at_cursor,
+                Shortcuts::GenerateAtCursorAlwaysFIM,
+            );
+            update_shortcut_flag(
+                input,
+                shortcuts,
+                &self.generate_continuations_at_cursor,
+                Shortcuts::GenerateAtCursorNeverFIM,
             );
             update_shortcut_flag(
                 input,
@@ -464,6 +482,18 @@ impl Edit<SettingsShared<'_>> for ShortcutSettings {
             &mut self.generate_at_cursor,
             "keybind-generate_at_cursor",
             "Generate completions at cursor",
+        );
+        shortcut_ui(
+            ui,
+            &mut self.generate_fim_at_cursor,
+            "keybind-generate_fim_at_cursor",
+            "Generate FIM completions at cursor",
+        );
+        shortcut_ui(
+            ui,
+            &mut self.generate_continuations_at_cursor,
+            "keybind-generate_continuations_at_cursor",
+            "Generate continuations at cursor",
         );
         shortcut_ui(
             ui,
@@ -724,6 +754,8 @@ impl Edit<SettingsShared<'_>> for ShortcutSettings {
 flags! {
     pub enum Shortcuts: u64 {
         GenerateAtCursor,
+        GenerateAtCursorAlwaysFIM,
+        GenerateAtCursorNeverFIM,
         ToggleNodeBookmarked,
         ToggleNodeActive,
         ApplyTextChanges,

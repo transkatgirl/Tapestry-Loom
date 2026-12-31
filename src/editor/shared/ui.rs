@@ -247,60 +247,30 @@ impl WeaveUi {
 
         if let Some(cursor) = self.cursor {
             if shortcuts.contains(Shortcuts::GenerateAtCursor) {
-                let (parent, child) = match self.selection.clone() {
-                    Some(selection) => {
-                        if selection.is_empty() {
-                            (self.split_at_caret(weave, selection.start), None)
-                        } else {
-                            let parent = self.split_at_caret_tokenized(weave, selection.start);
-                            let last = self.split_at_caret_tokenized(weave, selection.end);
-
-                            let path = weave.active_path_vec();
-
-                            let child = match last {
-                                Some(last) => path.iter().position(|id| *id == last),
-                                None => Some(path.len()),
-                            }
-                            .and_then(|index| index.checked_sub(1))
-                            .map(|index| path[index]);
-
-                            (parent, child)
-                        }
-                    }
-                    None => (Some(cursor), None),
-                };
-
-                let prefix = parent.map_or_else(Vec::new, |parent| {
-                    PromptSegment::from_contents(weave.path_content(&parent))
-                });
-
-                let suffix = child.and_then(|child| {
-                    let mut path = Vec::with_capacity(weave.active().len());
-                    weave.get_active_path(&mut path);
-
-                    let index = path.iter().position(|id| *id == child)?;
-                    let suffix = PromptSegment::from_contents(
-                        path[..=index]
-                            .iter()
-                            .rev()
-                            .filter_map(|id| weave.get_contents(id)),
-                    );
-
-                    (!suffix.is_empty()).then_some(suffix)
-                });
-
-                self.requests.push(InferenceRequest::generate(
+                self.generate_at_cursor(
                     weave,
-                    parent,
-                    suffix.as_ref().and(child),
-                    prefix,
-                    suffix,
-                    None,
-                ));
+                    cursor,
+                    self.selection.clone(),
+                    GenerationMode::Automatic,
+                );
+            }
 
-                if let Some(parent) = parent {
-                    self.set_open(parent, true);
-                }
+            if shortcuts.contains(Shortcuts::GenerateAtCursorAlwaysFIM) {
+                self.generate_at_cursor(
+                    weave,
+                    cursor,
+                    self.selection.clone(),
+                    GenerationMode::AlwaysFIM,
+                );
+            }
+
+            if shortcuts.contains(Shortcuts::GenerateAtCursorNeverFIM) {
+                self.generate_at_cursor(
+                    weave,
+                    cursor,
+                    self.selection.clone(),
+                    GenerationMode::NeverFIM,
+                );
             }
 
             if shortcuts.contains(Shortcuts::ToggleNodeActive) {
@@ -472,6 +442,92 @@ impl WeaveUi {
 
         if shortcuts.contains(Shortcuts::FitToWeave) {
             self.fit = LayoutFit::Weave;
+        }
+    }
+    fn generate_at_cursor(
+        &mut self,
+        weave: &mut LoggedTapestryWeave,
+        cursor: ShortId,
+        selection: Option<Range<usize>>,
+        mode: GenerationMode,
+    ) {
+        let fim = match mode {
+            GenerationMode::Automatic => selection.as_ref().is_some_and(|s| !s.is_empty()),
+            GenerationMode::AlwaysFIM => true,
+            GenerationMode::NeverFIM => false,
+        };
+
+        let parent = match &selection {
+            Some(selection) => {
+                if fim {
+                    if mode == GenerationMode::AlwaysFIM
+                        && selection.end
+                            >= weave
+                                .active_nodes()
+                                .map(|node| node.contents.content.len())
+                                .sum()
+                    {
+                        return;
+                    }
+
+                    self.split_at_caret_tokenized(weave, selection.start)
+                } else {
+                    self.split_at_caret(weave, selection.start)
+                }
+            }
+            None => Some(cursor),
+        };
+
+        let (child, suffix) = if fim {
+            let last = if let Some(selection) = selection
+                && !selection.is_empty()
+            {
+                let previous = self.cursor;
+                let last = self.split_at_caret_tokenized(weave, selection.end);
+                self.cursor = previous;
+
+                last
+            } else {
+                parent
+            };
+
+            let mut nodes = weave.active_nodes();
+
+            last.is_none_or(|last| nodes.any(|node| node.id == last))
+                .then(|| {
+                    let mut nodes = nodes.peekable();
+
+                    nodes
+                        .peek()
+                        .map(|n| n.id)
+                        .map(|child| {
+                            (
+                                child,
+                                PromptSegment::from_contents(nodes.map(|node| &node.contents)),
+                            )
+                        })
+                        .filter(|(_, suffix)| !suffix.is_empty())
+                })
+                .flatten()
+                .unzip()
+        } else {
+            (None, None)
+        };
+
+        if mode == GenerationMode::AlwaysFIM && child.is_none() {
+            return;
+        }
+
+        let prefix = parent.map_or_else(Vec::new, |parent| {
+            PromptSegment::from_contents(weave.path_content(&parent))
+        });
+
+        self.requests.push(InferenceRequest::generate(
+            weave, parent, child, prefix, suffix, None,
+        ));
+
+        if let Some(parent) = parent {
+            self.set_open(parent, true);
         }
     }
     fn apply_token_actions(&mut self, weave: &mut LoggedTapestryWeave) {
@@ -2285,6 +2341,13 @@ impl WeaveUi {
             }
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GenerationMode {
+    Automatic,
+    AlwaysFIM,
+    NeverFIM,
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
