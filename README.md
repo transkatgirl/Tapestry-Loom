@@ -14,6 +14,8 @@ A power user focused interface for LLM base models, inspired by the designs of [
 
 ## Known issues
 
+- (Windows & Linux only) Some graphics drivers may cause the app to crash on startup
+	- Temporary workaround: Launch with `WGPU_BACKEND=gl`
 - Node operations in some views are not fully aware of view state
 	- This will be addressed in a future release
 - Automatic node expansion does not analyze alternate paths
