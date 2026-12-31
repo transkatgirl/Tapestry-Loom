@@ -116,7 +116,6 @@ impl App {
         cc.egui_ctx.options_mut(|options| {
             options.theme_preference = egui::ThemePreference::Dark;
             options.zoom_factor = 1.25;
-            options.zoom_with_keyboard = false;
         });
         cc.egui_ctx.all_styles_mut(|style| {
             style.animation_time = 0.0;

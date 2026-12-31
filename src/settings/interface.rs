@@ -12,6 +12,9 @@ pub struct InterfaceSettings {
     pub theme: ThemePreference,
     pub scale: f32,
     pub editor: EditorInterfaceSettings,
+
+    #[serde(skip)]
+    pub last_zoom_factor: f32,
 }
 
 impl Default for InterfaceSettings {
@@ -20,6 +23,7 @@ impl Default for InterfaceSettings {
             theme: ThemePreference::Dark,
             scale: 1.25,
             editor: EditorInterfaceSettings::default(),
+            last_zoom_factor: 1.25,
         }
     }
 }
@@ -53,6 +57,11 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
             options.theme_preference = self.theme;
         });
 
+        if self.last_zoom_factor != ui.zoom_factor() {
+            self.last_zoom_factor = ui.zoom_factor();
+            self.scale = self.last_zoom_factor;
+        }
+
         let zoom_slider = ui
             .add(
                 Slider::new(&mut self.scale, 0.5..=4.0)
@@ -63,6 +72,7 @@ impl Edit<SettingsShared<'_>> for InterfaceSettings {
             .on_hover_text("Changes the application-wide UI scale.");
         if !(zoom_slider.has_focus() || zoom_slider.contains_pointer()) {
             ui.set_zoom_factor(self.scale);
+            self.last_zoom_factor = ui.zoom_factor();
         }
 
         ui.add_space(ui.text_style_height(&TextStyle::Body) * 0.75);
