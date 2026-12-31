@@ -14,7 +14,7 @@ A power user focused interface for LLM base models, inspired by the designs of [
 
 ## Known issues
 
-- (Windows & Linux only) Some older vulkan drivers cause the app to crash on startup
+- (Windows & Linux only) Older vulkan drivers may cause the application to crash on startup
 	- This is an [upstream bug](https://github.com/gfx-rs/wgpu/pull/10124) that will be fixed in a future release
 	- Temporary workaround: Launch with `WGPU_BACKEND=gl`
 - Node operations in some views are not fully aware of view state
