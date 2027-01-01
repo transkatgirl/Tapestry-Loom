@@ -526,11 +526,11 @@ impl InnerNodeToken {
             //&& normalize_f32(self.entropy).is_some() == normalize_f32(value.entropy).is_some()
             && self.original == value.original
             && self.counterfactual.len() == value.counterfactual.len()
-            && self
-                .counterfactual
-                .iter()
-                .zip(value.counterfactual.iter())
-                .all(|(left, right)| left.is_duplicate_of(right))
+        /*&& self
+        .counterfactual
+        .iter()
+        .zip(value.counterfactual.iter())
+        .all(|(left, right)| left.is_duplicate_of(right))*/
     }
 }
 
@@ -1268,7 +1268,7 @@ impl Model {
                 && self.label == value.label))
             && self.finish_reason == value.finish_reason
             //&& self.seed == value.seed
-            && self.system_fingerprint == value.system_fingerprint
+            //&& self.system_fingerprint == value.system_fingerprint
             && self.metadata == value.metadata
     }
     /// Returns `true` if [`Self::merge`] would succeed.
