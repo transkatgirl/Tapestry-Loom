@@ -1267,7 +1267,6 @@ impl Model {
             || (self.identifier.is_none()
                 && value.identifier.is_none()
                 && self.label == value.label))
-            && self.seed == value.seed
             && self.finish_reason == value.finish_reason
             && self.metadata == value.metadata
     }
