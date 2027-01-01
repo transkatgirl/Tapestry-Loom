@@ -522,8 +522,8 @@ impl InnerNodeToken {
     pub fn is_duplicate_of(&self, value: &Self) -> bool {
         self.bytes == value.bytes
             && self.id == value.id
-            && normalize_f32(self.logprob).is_some() == normalize_f32(value.logprob).is_some()
-            && normalize_f32(self.entropy).is_some() == normalize_f32(value.entropy).is_some()
+            //&& normalize_f32(self.logprob).is_some() == normalize_f32(value.logprob).is_some()
+            //&& normalize_f32(self.entropy).is_some() == normalize_f32(value.entropy).is_some()
             && self.original == value.original
             && self.counterfactual.len() == value.counterfactual.len()
             && self
@@ -652,9 +652,8 @@ impl CounterfactualToken {
     }
     /// Returns `true` if `self` and `value` should be considered duplicates.
     pub fn is_duplicate_of(&self, value: &Self) -> bool {
-        self.bytes == value.bytes
-            && self.id == value.id
-            && normalize_f32(self.logprob).is_some() == normalize_f32(value.logprob).is_some()
+        self.bytes == value.bytes && self.id == value.id
+        //&& normalize_f32(self.logprob).is_some() == normalize_f32(value.logprob).is_some()
     }
 }
 
@@ -1268,6 +1267,8 @@ impl Model {
                 && value.identifier.is_none()
                 && self.label == value.label))
             && self.finish_reason == value.finish_reason
+            //&& self.seed == value.seed
+            && self.system_fingerprint == value.system_fingerprint
             && self.metadata == value.metadata
     }
     /// Returns `true` if [`Self::merge`] would succeed.
