@@ -1,6 +1,6 @@
 [package]
 name = "tapestry-weave"
-version = "0.1.1"
+version = "0.1.2"
 authors = [
 	"transkatgirl",
 ]
@@ -30,7 +30,7 @@ serde = { version = "1.0.230", features = [
 	"derive",
 	"rc",
 ] }
-universal-weave = { version = "0.13.1", features = [
+universal-weave = { version = "0.14.0", features = [
 	"serde",
 ] }
 foldhash = "0.2.0"

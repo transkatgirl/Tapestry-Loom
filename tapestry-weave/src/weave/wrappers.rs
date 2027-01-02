@@ -898,7 +898,7 @@ impl LoggedTapestryWeave {
     }
     /// Removes the specified range from the active path without removing the content from the underlying Weave.
     ///
-    /// If the range is empty or starts past the end of the active path, this function does nothing. If the range extends beyond the active path, its length is clamped to the active path's length.
+    /// If the range is empty or starts at or past the end of the active path, this function does nothing. If the range extends past the end of the active path, its end is clamped to the active path's length.
     ///
     /// If the range starts at zero, an empty root node attributed to `author` may be inserted at the start of the active path. The identifier of this node is returned if it was inserted.
     ///
@@ -934,7 +934,7 @@ impl LoggedTapestryWeave {
     }
     /// Splits the active path at the specified index without deactivating the right side of the split.
     ///
-    /// If `at` is zero or beyond the active path's length, this function does nothing.
+    /// If `at` is zero, already at a node boundary, or at or past the end of the active path, this function does nothing.
     ///
     /// # Panics
     ///
@@ -953,7 +953,7 @@ impl LoggedTapestryWeave {
     }
     /// A wrapper around [`Self::split_at`] which separates out the unmodified version of the token before splitting.
     ///
-    /// If `at` is zero or beyond the active path's length, this function does nothing.
+    /// If `at` is zero, already at a node boundary, or at or past the end of the active path, this function does nothing.
     ///
     /// If successful, returns a tuple of identifiers corresponding to (original_token_node, split_right_side)
     ///
@@ -1029,9 +1029,7 @@ impl LoggedTapestryWeave {
     ///
     /// If `prefix_all` is true, the inserted content prefixes all continuations of the last replaced node, not just the active continuation. This may result in quadratic connection growth when repeatedly replacing the same range.
     ///
-    /// If the range extends beyond the active path, its length is clamped to the active path's length.
-    ///
-    /// If the range is empty, this function behaves identically to [`Self::insert_at()`].
+    /// If `range` is empty or starts at or past the end of the active path, this function behaves identically to [`Self::insert_at()`]. If `range` extends past the end of the active path, its end is clamped to the active path's length.
     ///
     /// # Panics
     ///

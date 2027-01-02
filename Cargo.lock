@@ -5416,7 +5416,7 @@ checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
 
 [[package]]
 name = "tapestry-loom"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5477,7 +5477,7 @@ dependencies = [
 
 [[package]]
 name = "tapestry-weave"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "base64-serde",
@@ -5973,9 +5973,9 @@ checksum = "39ec24b3121d976906ece63c9daad25b85969647682eee313cb5779fdd69e14e"
 
 [[package]]
 name = "universal-weave"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e08901c3571b42a33ffacbaef2cb0701aedccef2c57651c077a710a0dbe88bd7"
+checksum = "0ca7f1f75e5d4c82dbbd7b4257dbdb8e2a6fa65664a61f731bd6eb245b4b36b2"
 dependencies = [
  "contracts",
  "glam",
