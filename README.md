@@ -63,6 +63,13 @@ cargo build --release --locked --workspace
 
 Compiled binaries can be found in the ./target/release/ folder.
 
+#### Installing
+
+```bash
+cargo install --locked --path .
+cargo install --locked --path ./migration-assistant
+```
+
 #### Updating
 
 Run the following commands in the repository folder:
