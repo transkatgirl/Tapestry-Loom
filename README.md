@@ -17,6 +17,8 @@ A power user focused interface for LLM base models, inspired by the designs of [
 - (Windows & Linux only) Older vulkan drivers may cause the application to crash on startup
 	- This is an [upstream bug](https://github.com/gfx-rs/wgpu/pull/10124) that will be fixed in a future release
 	- Temporary workaround: Launch with `WGPU_BACKEND=gl ./tapestry-loom` (`$env:WGPU_BACKEND="gl"; .\tapestry-loom.exe` on Windows)
+- The Editor subview always inserts before empty nodes
+	- This will be addressed in a future release
 - Node operations in some views are not fully aware of view state
 	- This will be addressed in a future release
 - Automatic node expansion does not analyze alternate paths
